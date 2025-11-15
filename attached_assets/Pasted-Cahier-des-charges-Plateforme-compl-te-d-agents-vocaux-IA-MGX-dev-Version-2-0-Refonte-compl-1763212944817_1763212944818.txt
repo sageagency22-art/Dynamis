@@ -1,0 +1,278 @@
+Cahier des charges — Plateforme complète d’agents vocaux IA (MGX.dev)
+
+Version : 2.0 — Refonte complète avec interface de building avancée (type n8n / Rounded)
+Auteur : Dynamis — Jules
+Date : 15 novembre 2025
+
+⸻
+
+1. Contexte et objectif
+
+Créer une plateforme SaaS professionnelle permettant à n’importe quelle entreprise de concevoir, configurer, personnaliser et déployer un agent vocal IA sans compétences techniques, avec une interface similaire à Rounded + n8n.
+
+Objectif : proposer un service B2B de création d’agents vocaux avancés qui répondent au téléphone, qualifient l’appel, exécutent des tâches (prise de RDV, support, FAQ…), se connectent aux applications tierces, et analysent les données après l’appel.
+
+L’ensemble doit être développé 100% sur MGX.dev.
+
+⸻
+
+2. Structure générale de la plateforme
+
+L’interface se compose d’un menu latéral fixe (10% largeur) présent sur toutes les pages, et d’un espace de contenu principal (90%).
+
+Le menu principal contient :
+	1.	Dashboard
+	2.	Agents
+	3.	Numéros
+	4.	Intégrations
+	5.	Centre de données
+	6.	Compte
+	7.	Balance
+
+⸻
+
+3. Pages principales
+
+3.1 Dashboard (Page d’accueil)
+
+Affiche une vue globale de l’activité :
+	•	Nombre total d’appels
+	•	Durée moyenne
+	•	Appels entrants / sortants
+	•	Coût total
+	•	Graphiques d’activité
+	•	Historique des agents actifs
+
+Possibilité de sélectionner un agent pour voir ses KPIs :
+	•	Nombre d’appels
+	•	Minutes consommées
+	•	Coût total
+	•	Détails de chaque appel
+	•	Playback audio + transcription
+	•	Heure + durée + agent utilisé + numéro + coût exact
+
+⸻
+
+4. Menu Agents
+
+4.1 Page liste des agents
+	•	Affichage de tous les agents (cartes ou liste)
+	•	Bouton Créer un agent
+	•	Pour chaque agent : statut (En construction / Déployé), coût/minute, nombre d’appels
+	•	Click = ouvre la page de building
+
+⸻
+
+5. Interface de Building Agent (page clé)
+
+Page en 3 zones :
+	•	Nav bar supérieure
+	•	Grande zone centrale avec builder
+	•	Barre latérale interne (optionnelle)
+
+5.1 Nav bar supérieure
+	•	Bouton retour « Agents »
+	•	Nom de l’agent
+	•	Statut (Construction / Déployé)
+	•	Coût par minute d’usage
+	•	À gauche : Tester l’agent (appeler l’agent en direct)
+	•	À droite : Déployer l’agent
+
+5.2 Zone centrale : Builder visuel (type n8n / Make)
+
+L’agent est construit avec des bulles (nodes) connectées entre elles.
+	•	La première bulle = « Début d’appel » (non supprimable)
+	•	La deuxième bulle : « Qualification d’appel »
+	•	L’utilisateur peut ajouter autant de bulles qu’il souhaite
+
+5.2.1 Chaque bulle possède :
+	•	LLM : choix du modèle (OpenAI, Google, Mistral…) + version (GPT-4, GPT-5, Gemini, etc.)
+	•	Zone Script : le script textuel de l’étape
+	•	Tools : possibilité d’ajouter des intégrations (Google Calendar, CRM, Sheets…)
+	•	Variables : variables disponibles pour cette étape
+	•	Base de données : connecter cette bulle à une base du Centre de données
+
+5.3 Workflow de bulle
+
+Chaque bulle fonctionne comme ceci :
+	1.	L’agent reçoit un texte (ASR)
+	2.	Il exécute les instructions + script
+	3.	Il peut déclencher une action (ex : calendrier) via Tools
+	4.	Il peut modifier/écrire des variables internes
+	5.	Il renvoie une réponse textuelle → convertie en audio
+
+⸻
+
+6. Paramètres globaux de l’agent
+
+Accessible dans un panneau multi-onglets :
+
+Onglet 1 — Agent
+	•	Nom
+	•	Message d’accueil
+	•	Modèle d’IA général (GPT-5, GPT-4o, Gemini, Claude…)
+	•	Prompt principal (rôle, personnalité, style…)
+
+Onglet 2 — Voice
+	•	Choix voix : Azure / ElevenLabs / Cartesia / OpenAI / Google
+	•	10/15 voix par provider
+	•	Choix outil de transcription : Azure / Gladia / Deepgram
+	•	Choix langue
+	•	Option : ajouter un fond sonore durant l’appel
+
+Onglet 3 — Data
+	•	Webhook URL
+	•	Paramétrages pour envoi de données externes
+
+Onglet 4 — Advanced
+	•	Durée maximale d’appel
+	•	Support Interruption (on/off)
+	•	Relance automatique si silence (texte + timer réglable)
+	•	URL d’enregistrement des appels (24h, activable/désactivable)
+
+Onglet 5 — Post-call Analytics
+
+Configurer des questions d’analyse post-call :
+(ex : “Quel service voulait le client ?”, “Le client était-il satisfait ?”)
+L’IA extrait automatiquement ces informations dans un JSON.
+
+Onglet 6 — Share
+	•	Générer une page publique de démonstration
+	•	Lien unique
+
+Onglet 7 — Variables
+
+Deux sous-sections :
+	1.	Déclaration des variables globales (nom, type, description)
+	2.	Initialisation des variables au début de chaque appel
+
+⸻
+
+7. Page Numéros
+
+Un système identique à la page Agents :
+	•	Menu secondaire à gauche avec liste des numéros
+	•	Bouton « Ajouter un numéro » → génère automatiquement un numéro via Twilio
+
+Pour chaque numéro :
+	•	Numéro affiché en haut
+	•	Mode : entrant / sortant
+	•	Choisir quel agent est relié à ce numéro
+	•	Sauvegarder
+
+⸻
+
+8. Page Intégrations
+
+Une librairie d’applications connectables :
+	•	Au moins 50 à 100 applications (Google, Calendly, Notion, Stripe, CRM…)
+	•	L’utilisateur clique → Connecter → OAuth → ajout dans son compte
+	•	Une intégration peut ensuite être utilisée dans les Tools de chaque bulle
+
+⸻
+
+9. Centre de données (Data Center)
+
+Même architecture que page Numéros :
+	•	Menu secondaire à gauche
+	•	Bouton « Créer une base »
+
+Chaque base = tableau personnalisé avec colonnes illimitées.
+
+Exemples d’informations stockées :
+	•	Tarifs
+	•	Services
+	•	Informations internes
+	•	Numéros VIP
+	•	Préférences
+
+L’agent peut lire / rechercher / écrire dans ces bases via les bulles Tools.
+
+⸻
+
+10. Page Compte
+
+Informations du compte utilisateur et de l’organisation :
+	•	Nom du compte
+	•	Organisation ID
+	•	Inviter des membres (espace de travail en équipe)
+	•	Ajouter ses propres clés API
+	•	Historique global : total d’appel, total coût, total minutes
+
+⸻
+
+11. Page Balance
+	•	Solde du compte
+	•	Bouton Recharger (10 €, 25 €, 50 €, 100 €…)
+	•	Abonnement mensuel / annuel
+	•	Historique des paiements
+	•	Factures
+
+⸻
+
+12. Architecture technique sur MGX.dev
+
+Collections nécessaires
+	•	organisations
+	•	users
+	•	agents
+	•	agent_global_settings
+	•	agent_nodes (bulles)
+	•	agent_variables
+	•	numbers
+	•	calls
+	•	integrations
+	•	data_centers
+	•	data_center_items
+	•	payments
+
+Workflows clés
+	1.	Webhook d’appel Twilio → traiter audio
+	2.	ASR → texte
+	3.	Sélection de la bulle active
+	4.	LLM → générer réponse + actions
+	5.	Tools → exécuter intégrations (calendrier…)
+	6.	TTS → renvoyer audio
+	7.	Sauvegarde call + analytics
+	8.	Post-call analysis
+
+⸻
+
+13. UX & design
+	•	Minimaliste
+	•	Sans surcharge
+	•	Style professionnel type “Rounded”, “Linear.app”, “Notion”
+	•	Builder fluide, zoomable, avec déplacement des bulles
+
+⸻
+
+14. Sécurité & RGPD
+	•	Token OAuth chiffrés
+	•	Enregistrements supprimés après 24h (option)
+	•	Consentement au début d’appel
+	•	Export/suppression des données
+
+⸻
+
+15. Roadmap de développement
+
+S1 — Structure, login, organisations, design global
+S2 — Agents + builder basique + bulles
+S3 — LLM + ASR + TTS + calls
+S4 — Numéros + intégrations + Data Center
+S5 — Dashboard + analytics avancés
+S6 — Paiement + partage + QA finale
+
+⸻
+
+16. Livrables
+	•	Workspace MGX complet
+	•	Tous les workflows opérationnels
+	•	Interface builder fonctionnelle
+	•	Page numéros + intégrations + data center
+	•	Dashboard analytics
+	•	Documentation + tutoriel client
+
+⸻
+
+Fin du cahier des charges v2.
