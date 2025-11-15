@@ -1,15 +1,755 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { setupAuth, isAuthenticated } from "./replitAuth";
+import { z } from "zod";
+import {
+  insertAgentSchema,
+  insertAgentNodeSchema,
+  insertAgentNodeConnectionSchema,
+  insertAgentVariableSchema,
+  insertNumberSchema,
+  insertCallSchema,
+  insertIntegrationSchema,
+  insertDataCenterSchema,
+  insertDataCenterItemSchema,
+  insertPaymentSchema,
+} from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Setup Replit Auth
+  await setupAuth(app);
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  // ============================================================================
+  // AUTHENTICATION ROUTES
+  // ============================================================================
+
+  app.get("/api/auth/user", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      // Create organization for new users if they don't have one
+      if (!user.organizationId) {
+        const org = await storage.createOrganization({
+          name: `${user.firstName || user.email}'s Organization`,
+          balance: 50, // Initial free credits
+        });
+
+        const updatedUser = await storage.upsertUser({
+          ...user,
+          organizationId: org.id,
+        });
+
+        return res.json(updatedUser);
+      }
+
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+
+  // ============================================================================
+  // ORGANIZATION ROUTES
+  // ============================================================================
+
+  app.get("/api/organization", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(404).json({ message: "No organization found" });
+    }
+
+    const org = await storage.getOrganization(user.organizationId);
+    if (!org) {
+      return res.status(404).json({ message: "Organization not found" });
+    }
+
+    res.json(org);
+  });
+
+  // ============================================================================
+  // AGENT ROUTES
+  // ============================================================================
+
+  app.get("/api/agents", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.json([]);
+    }
+
+    const agents = await storage.getAgents(user.organizationId);
+    res.json(agents);
+  });
+
+  app.get("/api/agents/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+    res.json(agent);
+  });
+
+  app.post("/api/agents", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    try {
+      const data = insertAgentSchema.parse({
+        ...req.body,
+        organizationId: user.organizationId,
+      });
+      const agent = await storage.createAgent(data);
+      res.status(201).json(agent);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.patch("/api/agents/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+
+    // Validate with Zod partial schema
+    const updateSchema = z.object({
+      name: z.string().optional(),
+      status: z.enum(['construction', 'deployed']).optional(),
+      welcomeMessage: z.string().nullable().optional(),
+      model: z.string().optional(),
+      systemPrompt: z.string().nullable().optional(),
+      voiceProvider: z.string().optional(),
+      voiceId: z.string().nullable().optional(),
+      transcriptionProvider: z.string().optional(),
+      language: z.string().optional(),
+      backgroundSound: z.string().nullable().optional(),
+      maxCallDuration: z.number().int().positive().optional(),
+      interruptionEnabled: z.boolean().optional(),
+      silenceTimeout: z.number().int().positive().optional(),
+      silencePrompt: z.string().nullable().optional(),
+      recordingEnabled: z.boolean().optional(),
+      recordingUrl: z.string().nullable().optional(),
+      webhookUrl: z.string().nullable().optional(),
+      postCallAnalyticsQuestions: z.array(z.string()).nullable().optional(),
+      publicPageEnabled: z.boolean().optional(),
+      publicPageUrl: z.string().nullable().optional(),
+      costPerMinute: z.number().positive().optional(),
+    }).strict();
+
+    try {
+      const validatedData = updateSchema.parse(req.body);
+      const updated = await storage.updateAgent(req.params.id, validatedData);
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.delete("/api/agents/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+
+    await storage.deleteAgent(req.params.id);
+    res.status(204).send();
+  });
+
+  // ============================================================================
+  // AGENT NODE ROUTES
+  // ============================================================================
+
+  app.get("/api/agents/:id/nodes", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+
+    const nodes = await storage.getAgentNodes(req.params.id);
+    res.json(nodes);
+  });
+
+  app.post("/api/agents/:id/nodes", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+
+    // Validate dataCenterId belongs to same organization if provided
+    if (req.body.dataCenterId) {
+      const dataCenter = await storage.getDataCenter(req.body.dataCenterId);
+      if (!dataCenter || dataCenter.organizationId !== user!.organizationId) {
+        return res.status(400).json({ message: "Invalid data center ID" });
+      }
+    }
+
+    try {
+      const data = insertAgentNodeSchema.parse({
+        ...req.body,
+        agentId: req.params.id,
+      });
+      const node = await storage.createAgentNode(data);
+      res.status(201).json(node);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.patch("/api/nodes/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    // Get the node by its ID
+    const node = await storage.getAgentNodeById(req.params.id);
+    if (!node) {
+      return res.status(404).json({ message: "Node not found" });
+    }
+    
+    // Check if the node's agent belongs to the user's organization
+    const agent = await storage.getAgent(node.agentId);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    // Validate dataCenterId belongs to same organization if provided
+    if (req.body.dataCenterId !== undefined && req.body.dataCenterId !== null) {
+      const dataCenter = await storage.getDataCenter(req.body.dataCenterId);
+      if (!dataCenter || dataCenter.organizationId !== user!.organizationId) {
+        return res.status(400).json({ message: "Invalid data center ID" });
+      }
+    }
+
+    // Validate with Zod partial schema matching database types
+    const updateSchema = z.object({
+      positionX: z.number().optional(),
+      positionY: z.number().optional(),
+      label: z.string().optional(),
+      type: z.string().optional(),
+      llmModel: z.string().nullable().optional(),
+      script: z.string().nullable().optional(),
+      tools: z.array(z.object({
+        integrationId: z.string(),
+        action: z.string(),
+        params: z.any(),
+      })).nullable().optional(),
+      variables: z.record(z.string(), z.any()).nullable().optional(),
+      dataCenterId: z.string().nullable().optional(),
+    }).strict();
+
+    try {
+      const validatedData = updateSchema.parse(req.body);
+      const updated = await storage.updateAgentNode(req.params.id, validatedData);
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.delete("/api/nodes/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    // Get the node by its ID
+    const node = await storage.getAgentNodeById(req.params.id);
+    if (!node) {
+      return res.status(404).json({ message: "Node not found" });
+    }
+    
+    // Check if the node's agent belongs to the user's organization
+    const agent = await storage.getAgent(node.agentId);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    await storage.deleteAgentNode(req.params.id);
+    res.status(204).send();
+  });
+
+  // ============================================================================
+  // AGENT VARIABLE ROUTES
+  // ============================================================================
+
+  app.get("/api/agents/:id/variables", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+
+    const variables = await storage.getAgentVariables(req.params.id);
+    res.json(variables);
+  });
+
+  app.post("/api/agents/:id/variables", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const agent = await storage.getAgent(req.params.id);
+    if (!agent || agent.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+
+    try {
+      const data = insertAgentVariableSchema.parse({
+        ...req.body,
+        agentId: req.params.id,
+      });
+      const variable = await storage.createAgentVariable(data);
+      res.status(201).json(variable);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  // ============================================================================
+  // NUMBERS ROUTES
+  // ============================================================================
+
+  app.get("/api/numbers", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.json([]);
+    }
+
+    const numbers = await storage.getNumbers(user.organizationId);
+    res.json(numbers);
+  });
+
+  app.post("/api/numbers", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    // Validate agentId belongs to same organization if provided
+    if (req.body.agentId) {
+      const agent = await storage.getAgent(req.body.agentId);
+      if (!agent || agent.organizationId !== user.organizationId) {
+        return res.status(400).json({ message: "Invalid agent ID" });
+      }
+    }
+
+    try {
+      // Generate a random French phone number for demo
+      const randomPhone = `+33 6 ${Math.floor(10000000 + Math.random() * 90000000)}`;
+      
+      const data = insertNumberSchema.parse({
+        ...req.body,
+        organizationId: user.organizationId,
+        phoneNumber: randomPhone,
+      });
+      const number = await storage.createNumber(data);
+      res.status(201).json(number);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.patch("/api/numbers/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    // Get the number by ID and verify organization ownership
+    const number = await storage.getNumberById(req.params.id);
+    if (!number) {
+      return res.status(404).json({ message: "Number not found" });
+    }
+    
+    if (number.organizationId !== user!.organizationId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    // Validate agentId belongs to same organization if provided
+    if (req.body.agentId !== undefined && req.body.agentId !== null) {
+      const agent = await storage.getAgent(req.body.agentId);
+      if (!agent || agent.organizationId !== user!.organizationId) {
+        return res.status(400).json({ message: "Invalid agent ID" });
+      }
+    }
+
+    // Validate with Zod strict schema
+    const updateSchema = z.object({
+      agentId: z.string().nullable().optional(),
+      mode: z.enum(['inbound', 'outbound', 'both']).optional(),
+    }).strict();
+
+    try {
+      const validatedData = updateSchema.parse(req.body);
+      const updated = await storage.updateNumber(req.params.id, validatedData);
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.delete("/api/numbers/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    // Get the number by ID and verify organization ownership
+    const number = await storage.getNumberById(req.params.id);
+    if (!number) {
+      return res.status(404).json({ message: "Number not found" });
+    }
+    
+    if (number.organizationId !== user!.organizationId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    await storage.deleteNumber(req.params.id);
+    res.status(204).send();
+  });
+
+  // ============================================================================
+  // CALLS ROUTES
+  // ============================================================================
+
+  app.get("/api/calls", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.json([]);
+    }
+
+    const calls = await storage.getCalls(user.organizationId);
+    res.json(calls);
+  });
+
+  app.post("/api/calls", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    // Validate agentId belongs to same organization (required)
+    if (req.body.agentId) {
+      const agent = await storage.getAgent(req.body.agentId);
+      if (!agent || agent.organizationId !== user.organizationId) {
+        return res.status(400).json({ message: "Invalid agent ID" });
+      }
+    }
+
+    // Validate numberId belongs to same organization if provided
+    if (req.body.numberId) {
+      const number = await storage.getNumberById(req.body.numberId);
+      if (!number || number.organizationId !== user.organizationId) {
+        return res.status(400).json({ message: "Invalid number ID" });
+      }
+    }
+
+    try {
+      const data = insertCallSchema.parse({
+        ...req.body,
+        organizationId: user.organizationId,
+      });
+      const call = await storage.createCall(data);
+      res.status(201).json(call);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  // ============================================================================
+  // INTEGRATIONS ROUTES
+  // ============================================================================
+
+  app.get("/api/integrations", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.json([]);
+    }
+
+    const integrations = await storage.getIntegrations(user.organizationId);
+    res.json(integrations);
+  });
+
+  app.post("/api/integrations", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    try {
+      const data = insertIntegrationSchema.parse({
+        ...req.body,
+        organizationId: user.organizationId,
+      });
+      const integration = await storage.createIntegration(data);
+      res.status(201).json(integration);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.patch("/api/integrations/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    // Get the integration by ID and verify organization ownership
+    const integration = await storage.getIntegrationById(req.params.id);
+    if (!integration) {
+      return res.status(404).json({ message: "Integration not found" });
+    }
+    
+    if (integration.organizationId !== user!.organizationId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+
+    // Validate with Zod partial schema (strict mode, limited config)
+    const updateSchema = z.object({
+      name: z.string().optional(),
+      displayName: z.string().optional(),
+      connected: z.boolean().optional(),
+      accessToken: z.string().nullable().optional(),
+      refreshToken: z.string().nullable().optional(),
+      expiresAt: z.date().nullable().optional(),
+      config: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).nullable().optional(),
+    }).strict();
+
+    try {
+      const validatedData = updateSchema.parse(req.body);
+      const updated = await storage.updateIntegration(req.params.id, validatedData);
+      res.json(updated);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  // ============================================================================
+  // DATA CENTER ROUTES
+  // ============================================================================
+
+  app.get("/api/data-centers", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.json([]);
+    }
+
+    const dataCenters = await storage.getDataCenters(user.organizationId);
+    res.json(dataCenters);
+  });
+
+  app.get("/api/data-centers/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const dc = await storage.getDataCenter(req.params.id);
+    if (!dc || dc.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Data center not found" });
+    }
+    res.json(dc);
+  });
+
+  app.post("/api/data-centers", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    try {
+      const data = insertDataCenterSchema.parse({
+        ...req.body,
+        organizationId: user.organizationId,
+      });
+      const dc = await storage.createDataCenter(data);
+      res.status(201).json(dc);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  app.patch("/api/data-centers/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const dc = await storage.getDataCenter(req.params.id);
+    if (!dc || dc.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Data center not found" });
+    }
+
+    const updated = await storage.updateDataCenter(req.params.id, req.body);
+    res.json(updated);
+  });
+
+  app.delete("/api/data-centers/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const dc = await storage.getDataCenter(req.params.id);
+    if (!dc || dc.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Data center not found" });
+    }
+
+    await storage.deleteDataCenter(req.params.id);
+    res.status(204).send();
+  });
+
+  // Data Center Items
+  app.get("/api/data-centers/:id/items", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const dc = await storage.getDataCenter(req.params.id);
+    if (!dc || dc.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Data center not found" });
+    }
+
+    const items = await storage.getDataCenterItems(req.params.id);
+    res.json(items);
+  });
+
+  app.post("/api/data-centers/:id/items", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    const dc = await storage.getDataCenter(req.params.id);
+    if (!dc || dc.organizationId !== user?.organizationId) {
+      return res.status(404).json({ message: "Data center not found" });
+    }
+
+    try {
+      const data = insertDataCenterItemSchema.parse({
+        ...req.body,
+        dataCenterId: req.params.id,
+      });
+      const item = await storage.createDataCenterItem(data);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      throw error;
+    }
+  });
+
+  // ============================================================================
+  // PAYMENTS ROUTES
+  // ============================================================================
+
+  app.get("/api/payments", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.json([]);
+    }
+
+    const payments = await storage.getPayments(user.organizationId);
+    res.json(payments);
+  });
+
+  app.post("/api/payments/recharge", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    try {
+      const { amount } = req.body;
+      if (!amount || amount <= 0) {
+        return res.status(400).json({ message: "Invalid amount" });
+      }
+
+      // Create payment record
+      const payment = await storage.createPayment({
+        organizationId: user.organizationId,
+        amount,
+        type: "recharge",
+        status: "completed",
+        description: `Recharge de ${amount} €`,
+      });
+
+      // Update organization balance
+      await storage.updateOrganizationBalance(user.organizationId, amount);
+
+      res.status(201).json(payment);
+    } catch (error) {
+      console.error("Recharge error:", error);
+      res.status(500).json({ message: "Failed to process recharge" });
+    }
+  });
 
   const httpServer = createServer(app);
-
   return httpServer;
 }

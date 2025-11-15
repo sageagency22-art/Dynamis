@@ -19,8 +19,13 @@ import Account from "@/pages/account";
 import Balance from "@/pages/balance";
 import NotFound from "@/pages/not-found";
 
-function Router() {
+function AuthenticatedApp() {
   const { isAuthenticated, isLoading } = useAuth();
+
+  const style = {
+    "--sidebar-width": "15rem",
+    "--sidebar-width-icon": "4rem",
+  };
 
   if (isLoading) {
     return (
@@ -31,49 +36,41 @@ function Router() {
   }
 
   return (
-    <Switch>
+    <>
       {!isAuthenticated ? (
-        <Route path="/" component={Landing} />
+        <Switch>
+          <Route path="/" component={Landing} />
+          <Route component={NotFound} />
+        </Switch>
       ) : (
-        <>
-          <Route path="/" component={Dashboard} />
-          <Route path="/agents" component={Agents} />
-          <Route path="/agents/:id" component={AgentBuilder} />
-          <Route path="/numbers" component={Numbers} />
-          <Route path="/integrations" component={Integrations} />
-          <Route path="/data-center" component={DataCenterPage} />
-          <Route path="/account" component={Account} />
-          <Route path="/balance" component={Balance} />
-        </>
+        <SidebarProvider style={style as React.CSSProperties}>
+          <div className="flex h-screen w-full">
+            <AppSidebar />
+            <main className="flex-1 overflow-auto">
+              <Switch>
+                <Route path="/" component={Dashboard} />
+                <Route path="/agents" component={Agents} />
+                <Route path="/agents/:id" component={AgentBuilder} />
+                <Route path="/numbers" component={Numbers} />
+                <Route path="/integrations" component={Integrations} />
+                <Route path="/data-center" component={DataCenterPage} />
+                <Route path="/account" component={Account} />
+                <Route path="/balance" component={Balance} />
+                <Route component={NotFound} />
+              </Switch>
+            </main>
+          </div>
+        </SidebarProvider>
       )}
-      <Route component={NotFound} />
-    </Switch>
+    </>
   );
 }
 
 function App() {
-  const { isAuthenticated, isLoading } = useAuth();
-
-  const style = {
-    "--sidebar-width": "15rem", // 240px for the sidebar (10-15% of screen)
-    "--sidebar-width-icon": "4rem",
-  };
-
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        {!isLoading && isAuthenticated ? (
-          <SidebarProvider style={style as React.CSSProperties}>
-            <div className="flex h-screen w-full">
-              <AppSidebar />
-              <main className="flex-1 overflow-auto">
-                <Router />
-              </main>
-            </div>
-          </SidebarProvider>
-        ) : (
-          <Router />
-        )}
+        <AuthenticatedApp />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
