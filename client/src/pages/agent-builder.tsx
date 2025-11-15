@@ -124,6 +124,53 @@ export default function AgentBuilder() {
     },
   });
 
+  const createNodeMutation = useMutation({
+    mutationFn: async (data: { label: string; type: string; positionX: number; positionY: number }) => {
+      return await apiRequest("POST", `/api/agents/${agentId}/nodes`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agents", agentId, "nodes"] });
+      toast({
+        title: "Étape ajoutée",
+        description: "La nouvelle étape a été créée.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erreur",
+        description: "Impossible de créer l'étape.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateNodeMutation = useMutation({
+    mutationFn: async ({ nodeId, data }: { nodeId: string; data: { positionX?: number; positionY?: number; label?: string } }) => {
+      return await apiRequest("PATCH", `/api/nodes/${nodeId}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agents", agentId, "nodes"] });
+    },
+    onError: () => {
+      toast({
+        title: "Erreur",
+        description: "Impossible de mettre à jour l'étape.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Save node positions when they change
+  const handleNodeDragStop = useCallback((_event: any, node: Node) => {
+    updateNodeMutation.mutate({
+      nodeId: node.id,
+      data: {
+        positionX: node.position.x,
+        positionY: node.position.y,
+      },
+    });
+  }, [updateNodeMutation]);
+
   if (authLoading || !isAuthenticated || isLoading || !agent) {
     return null;
   }
@@ -175,6 +222,7 @@ export default function AgentBuilder() {
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
+            onNodeDragStop={handleNodeDragStop}
             fitView
           >
             <Controls />
@@ -183,9 +231,21 @@ export default function AgentBuilder() {
           
           {/* Add Node Button */}
           <div className="absolute bottom-6 left-6">
-            <Button data-testid="button-add-node">
+            <Button
+              onClick={() => {
+                const newNode = {
+                  label: "Nouvelle étape",
+                  type: "default",
+                  positionX: 250,
+                  positionY: nodes.length * 150 + 50,
+                };
+                createNodeMutation.mutate(newNode);
+              }}
+              disabled={createNodeMutation.isPending}
+              data-testid="button-add-node"
+            >
               <Plus className="w-4 h-4" />
-              Ajouter une étape
+              {createNodeMutation.isPending ? "Ajout..." : "Ajouter une étape"}
             </Button>
           </div>
         </div>

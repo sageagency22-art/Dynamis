@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery } from "@tanstack/react-query";
@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Phone, Clock, DollarSign, TrendingUp } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import type { Call, Agent } from "@shared/schema";
+import type { Call, Agent, Organization } from "@shared/schema";
 
 export default function Dashboard() {
   const { toast } = useToast();
@@ -33,6 +33,10 @@ export default function Dashboard() {
     queryKey: ["/api/agents"],
   });
 
+  const { data: organization } = useQuery<Organization>({
+    queryKey: ["/api/organization"],
+  });
+
   if (authLoading || !isAuthenticated) {
     return null;
   }
@@ -44,16 +48,42 @@ export default function Dashboard() {
   const totalCost = calls?.reduce((sum, call) => sum + (call.cost ?? 0), 0) ?? 0;
   const activeAgents = agents?.filter(a => a.status === "deployed").length ?? 0;
 
-  // Mock data for chart
-  const chartData = [
-    { day: "Lun", calls: 12 },
-    { day: "Mar", calls: 19 },
-    { day: "Mer", calls: 15 },
-    { day: "Jeu", calls: 24 },
-    { day: "Ven", calls: 28 },
-    { day: "Sam", calls: 8 },
-    { day: "Dim", calls: 6 },
-  ];
+  // Calculate real chart data from calls (last 7 days)
+  const chartData = useMemo(() => {
+    if (!calls || calls.length === 0) {
+      return [
+        { day: "Lun", calls: 0 },
+        { day: "Mar", calls: 0 },
+        { day: "Mer", calls: 0 },
+        { day: "Jeu", calls: 0 },
+        { day: "Ven", calls: 0 },
+        { day: "Sam", calls: 0 },
+        { day: "Dim", calls: 0 },
+      ];
+    }
+
+    const dayNames = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (6 - i));
+      date.setHours(0, 0, 0, 0);
+      return date;
+    });
+
+    return last7Days.map((date) => {
+      const dayName = dayNames[date.getDay()];
+      const nextDay = new Date(date);
+      nextDay.setDate(nextDay.getDate() + 1);
+
+      const callsCount = calls.filter((call) => {
+        if (!call.startedAt) return false;
+        const callDate = new Date(call.startedAt);
+        return callDate >= date && callDate < nextDay;
+      }).length;
+
+      return { day: dayName, calls: callsCount };
+    });
+  }, [calls]);
 
   return (
     <div className="p-8">
