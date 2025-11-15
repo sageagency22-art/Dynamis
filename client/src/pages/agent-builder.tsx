@@ -121,14 +121,34 @@ export default function AgentBuilder() {
     mutationFn: async (data: { label: string; type: string; positionX: number; positionY: number }) => {
       return await apiRequest("POST", `/api/agents/${agentId}/nodes`, data);
     },
-    onSuccess: () => {
+    onMutate: async (newNodeData) => {
+      // Optimistic update: add node to local state immediately
+      const tempId = `temp-${Date.now()}`;
+      const optimisticNode: Node = {
+        id: tempId,
+        type: "default",
+        position: { x: newNodeData.positionX, y: newNodeData.positionY },
+        data: { label: newNodeData.label, type: newNodeData.type },
+      };
+      setNodes((nds) => [...nds, optimisticNode]);
+      return { tempId };
+    },
+    onSuccess: (newNode, variables, context) => {
+      // Remove temp node and let the backend data take over
+      if (context?.tempId) {
+        setNodes((nds) => nds.filter((n) => n.id !== context.tempId));
+      }
       queryClient.invalidateQueries({ queryKey: ["/api/agents", agentId, "nodes"] });
       toast({
         title: "Étape ajoutée",
         description: "La nouvelle étape a été créée.",
       });
     },
-    onError: () => {
+    onError: (_error, _variables, context) => {
+      // Remove temp node on error
+      if (context?.tempId) {
+        setNodes((nds) => nds.filter((n) => n.id !== context.tempId));
+      }
       toast({
         title: "Erreur",
         description: "Impossible de créer l'étape.",
