@@ -62,31 +62,24 @@ export default function AgentBuilder() {
     enabled: !!agentId,
   });
 
-  // Initialize React Flow nodes from agent nodes
-  const initialNodes: Node[] = agentNodes?.map(node => ({
-    id: node.id,
-    type: "default",
-    position: { x: node.positionX, y: node.positionY },
-    data: { label: node.label, type: node.type },
-  })) || [
-    {
-      id: "start",
-      type: "input",
-      position: { x: 250, y: 50 },
-      data: { label: "Début d'appel" },
-    },
-    {
-      id: "qualification",
-      type: "default",
-      position: { x: 250, y: 200 },
-      data: { label: "Qualification" },
-    },
-  ];
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([
-    { id: "e1-2", source: "start", target: "qualification" },
-  ]);
+  // Sync nodes from backend when agentNodes query resolves
+  useEffect(() => {
+    if (agentNodes) {
+      const flowNodes: Node[] = agentNodes.map(node => ({
+        id: node.id,
+        type: node.type === "start" ? "input" : "default",
+        position: { x: node.positionX, y: node.positionY },
+        data: { label: node.label, type: node.type },
+      }));
+      setNodes(flowNodes);
+
+      // TODO: Load edges from backend when edge persistence is implemented
+      // For now, we'll keep empty edges
+    }
+  }, [agentNodes, setNodes]);
 
   const onConnect = useCallback(
     (connection: Connection) => setEdges((eds) => addEdge(connection, eds)),
@@ -215,7 +208,7 @@ export default function AgentBuilder() {
 
       <div className="flex flex-1 overflow-hidden">
         {/* Canvas Area */}
-        <div className="flex-1 relative bg-muted/5">
+        <div className="flex-1 relative bg-muted/5" style={{ width: '100%', height: '100%' }}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
