@@ -45,7 +45,7 @@ export default function DataCenterPage() {
   });
 
   const createDataCenterMutation = useMutation({
-    mutationFn: async (data: { name: string; description: string }) => {
+    mutationFn: async (data: { name: string; description: string }): Promise<DataCenter> => {
       return await apiRequest("POST", "/api/data-centers", {
         ...data,
         columns: [
