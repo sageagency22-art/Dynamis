@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, Play, Rocket, Plus } from "lucide-react";
 import {
   ReactFlow,
@@ -185,7 +186,41 @@ export default function AgentBuilder() {
   }, [updateNodeMutation]);
 
   if (authLoading || !isAuthenticated || isLoading || !agent) {
-    return null;
+    return (
+      <div className="flex flex-col h-screen">
+        <div className="h-14 border-b border-border px-4 flex items-center justify-between bg-background">
+          <div className="flex items-center gap-4">
+            <Skeleton className="h-9 w-9 rounded" />
+            <Skeleton className="h-6 w-48" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-9 w-24" />
+            <Skeleton className="h-9 w-28" />
+          </div>
+        </div>
+        <div className="flex-1 flex">
+          <div className="w-80 border-r border-border bg-card p-6">
+            <Skeleton className="h-10 w-full mb-6" />
+            <div className="space-y-4">
+              {[...Array(5)].map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-10 w-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="flex-1 bg-muted/30">
+            <div className="h-full w-full flex items-center justify-center">
+              <div className="text-center space-y-2">
+                <Skeleton className="h-6 w-32 mx-auto" />
+                <Skeleton className="h-4 w-48 mx-auto" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
