@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,10 +35,12 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
   const [ageFilter, setAgeFilter] = useState<string>("all");
   const [languageFilter, setLanguageFilter] = useState<string>("all");
   const [playingVoice, setPlayingVoice] = useState<string | null>(null);
+  const [currentAudio, setCurrentAudio] = useState<HTMLAudioElement | null>(null);
+  const [currentAudioUrl, setCurrentAudioUrl] = useState<string | null>(null);
   const { toast } = useToast();
 
   const { data: voices, isLoading } = useQuery<Voice[]>({
-    queryKey: [`/api/voices?provider=${provider}`],
+    queryKey: ['/api/voices', { provider }],
     enabled: !!provider,
   });
 
@@ -53,8 +55,47 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
   // Obtenir les langues uniques
   const uniqueLanguages = Array.from(new Set(voices?.map(v => v.languageCode) || []));
 
+  // Nettoyer l'audio au démontage du composant ou changement de provider
+  useEffect(() => {
+    return () => {
+      stopCurrentPreview();
+    };
+  }, [provider]);
+
+  // Fonction helper pour nettoyer l'audio en cours
+  const stopCurrentPreview = (audio?: HTMLAudioElement | null, url?: string | null) => {
+    // Nettoyer l'audio passé en paramètre ou l'audio stocké dans l'état
+    const audioToClean = audio !== undefined ? audio : currentAudio;
+    const urlToClean = url !== undefined ? url : currentAudioUrl;
+    
+    if (audioToClean) {
+      audioToClean.pause();
+      audioToClean.src = '';
+    }
+    if (urlToClean) {
+      URL.revokeObjectURL(urlToClean);
+    }
+    
+    setCurrentAudio(null);
+    setCurrentAudioUrl(null);
+    setPlayingVoice(null);
+  };
+
+  // Vérifier si le preview est supporté pour un provider
+  const isPreviewSupported = (provider: string) => {
+    return provider === 'elevenlabs' || provider === 'openai';
+  };
+
   const handlePlayPreview = async (voice: Voice) => {
+    // Ne rien faire si le provider n'est pas supporté
+    if (!isPreviewSupported(voice.provider)) {
+      return;
+    }
+
     try {
+      // Arrêter et nettoyer l'audio précédent s'il existe
+      stopCurrentPreview();
+
       setPlayingVoice(voice.id);
 
       // Appeler l'API pour générer le preview
@@ -76,9 +117,8 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
         toast({
           title: "Preview non disponible",
           description: error.message || `Le preview pour ${voice.provider} n'est pas encore implémenté.`,
-          variant: "destructive",
         });
-        setPlayingVoice(null);
+        stopCurrentPreview();
         return;
       }
 
@@ -87,31 +127,38 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
       const audioUrl = URL.createObjectURL(audioBlob);
       const audio = new Audio(audioUrl);
       
+      // Stocker les références pour nettoyage futur
+      setCurrentAudio(audio);
+      setCurrentAudioUrl(audioUrl);
+      
       audio.onended = () => {
-        setPlayingVoice(null);
-        URL.revokeObjectURL(audioUrl);
+        stopCurrentPreview(audio, audioUrl);
       };
       
       audio.onerror = () => {
-        setPlayingVoice(null);
-        URL.revokeObjectURL(audioUrl);
+        stopCurrentPreview(audio, audioUrl);
       };
       
-      await audio.play();
+      // Essayer de jouer l'audio
+      try {
+        await audio.play();
+      } catch (playError) {
+        // Si play() échoue (e.g., autoplay bloqué), nettoyer immédiatement
+        console.error('Audio play failed:', playError);
+        stopCurrentPreview(audio, audioUrl);
+        toast({
+          title: "Lecture bloquée",
+          description: "Le navigateur a bloqué la lecture automatique. Réessayez.",
+        });
+      }
     } catch (error) {
       console.error('Failed to play preview:', error);
       toast({
         title: "Erreur de lecture",
         description: "Impossible de lire le preview audio.",
-        variant: "destructive",
       });
-      setPlayingVoice(null);
+      stopCurrentPreview();
     }
-  };
-
-  // Vérifier si le preview est supporté pour un provider
-  const isPreviewSupported = (provider: string) => {
-    return provider === 'elevenlabs' || provider === 'openai';
   };
 
   if (!provider) {
@@ -263,33 +310,37 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
                 </div>
 
                 {/* Bouton play - plus visible */}
-                {isPreviewSupported(voice.provider) ? (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="flex-shrink-0"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handlePlayPreview(voice);
-                    }}
-                    disabled={isPlaying}
-                    data-testid={`button-play-${voice.id}`}
-                    aria-label={isPlaying ? "Chargement de l'aperçu audio..." : "Écouter un aperçu de cette voix"}
-                  >
-                    {isPlaying ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Play className="h-4 w-4" />
-                    )}
-                  </Button>
-                ) : (
-                  <div 
-                    className="flex-shrink-0 w-9 h-9 flex items-center justify-center" 
-                    title={`Aperçu audio bientôt disponible pour ${voice.provider}`}
-                  >
-                    <Volume2 className="h-4 w-4 text-muted-foreground/30" />
-                  </div>
-                )}
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="flex-shrink-0"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handlePlayPreview(voice);
+                  }}
+                  disabled={isPlaying || !isPreviewSupported(voice.provider)}
+                  data-testid={`button-play-${voice.id}`}
+                  aria-label={
+                    !isPreviewSupported(voice.provider)
+                      ? `Aperçu audio bientôt disponible pour ${voice.provider}`
+                      : isPlaying 
+                        ? "Chargement de l'aperçu audio..." 
+                        : "Écouter un aperçu de cette voix"
+                  }
+                  title={
+                    !isPreviewSupported(voice.provider)
+                      ? `Aperçu audio bientôt disponible pour ${voice.provider}`
+                      : undefined
+                  }
+                >
+                  {isPlaying ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isPreviewSupported(voice.provider) ? (
+                    <Play className="h-4 w-4" />
+                  ) : (
+                    <Volume2 className="h-4 w-4 opacity-30" />
+                  )}
+                </Button>
               </div>
             );
           })}
