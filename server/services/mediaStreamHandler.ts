@@ -95,18 +95,32 @@ export class MediaStreamHandler {
       // Decode base64 audio (mulaw format from Twilio)
       const audioChunk = Buffer.from(media.payload, 'base64');
       
-      // Add to buffer
+      // Add to buffer and update timestamp
       session.audioBuffer.push(audioChunk);
-      session.lastAudioTimestamp = Date.now();
+      const now = Date.now();
+      session.lastAudioTimestamp = now;
 
-      // Process when we have enough silence (turn detection)
-      // Check every ~500ms if there's been a pause
+      // Schedule silence detection check (don't block current frame)
+      setTimeout(() => this.checkForSilence(ws, session, now), 850);
+    } catch (error) {
+      console.error('[MediaStream] Error processing audio:', error);
+    }
+  }
+
+  private async checkForSilence(ws: WebSocket, session: StreamSession, checkTime: number) {
+    try {
       const silenceThreshold = 800; // ms of silence to consider end of speech
       const timeSinceLastAudio = Date.now() - session.lastAudioTimestamp;
 
+      // Only process if:
+      // 1. We have audio in buffer
+      // 2. Enough time has passed since last audio
+      // 3. This check is still relevant (no newer audio arrived)
+      // 4. Not already processing
       if (
-        session.audioBuffer.length > 10 && // Have enough audio
-        timeSinceLastAudio > silenceThreshold &&
+        session.audioBuffer.length > 10 &&
+        timeSinceLastAudio >= silenceThreshold &&
+        session.lastAudioTimestamp <= checkTime &&
         !session.isProcessing
       ) {
         session.isProcessing = true;
@@ -139,7 +153,7 @@ export class MediaStreamHandler {
         session.isProcessing = false;
       }
     } catch (error) {
-      console.error('[MediaStream] Error processing audio:', error);
+      console.error('[MediaStream] Error checking silence:', error);
       session.isProcessing = false;
     }
   }
@@ -258,23 +272,32 @@ export class MediaStreamHandler {
         stream: false, // Get Buffer instead of stream
       });
 
-      // Audio is returned as Buffer
-      const audioBuffer = audioResult as Buffer;
+      // Audio is returned as Buffer (MP3 from ElevenLabs)
+      const mp3Buffer = audioResult as Buffer;
       
-      // In production, convert to mulaw format
-      // For now, send as base64 (Twilio expects specific format)
-      const base64Audio = audioBuffer.toString('base64');
+      // Convert MP3 to mulaw for Twilio
+      // CRITICAL: This conversion is NOT implemented - audio will not work
+      // TODO: Implement MP3 → PCM → 8kHz mono → mulaw conversion
+      const mulawBuffer = this.convertToMulaw(mp3Buffer);
+      
+      // Chunk the mulaw buffer BEFORE base64 encoding
+      // Twilio expects 160-byte mulaw frames, each encoded separately
+      const chunkSize = 160; // bytes
+      const numChunks = Math.ceil(mulawBuffer.length / chunkSize);
 
-      // Send audio to Twilio in chunks
-      const chunkSize = 160; // Twilio expects specific chunk sizes
-      for (let i = 0; i < base64Audio.length; i += chunkSize) {
-        const chunk = base64Audio.slice(i, i + chunkSize);
+      for (let i = 0; i < numChunks; i++) {
+        const start = i * chunkSize;
+        const end = Math.min(start + chunkSize, mulawBuffer.length);
+        const chunk = mulawBuffer.slice(start, end);
+        
+        // Encode THIS chunk to base64
+        const base64Chunk = chunk.toString('base64');
         
         ws.send(JSON.stringify({
           event: 'media',
           streamSid: session.streamSid,
           media: {
-            payload: chunk,
+            payload: base64Chunk,
           },
         }));
       }
@@ -288,9 +311,41 @@ export class MediaStreamHandler {
         },
       }));
 
+      console.log(`[MediaStream] Sent audio response: "${text.substring(0, 50)}..." (${numChunks} chunks, ${mulawBuffer.length} bytes)`);
     } catch (error) {
       console.error('[MediaStream] Error sending audio response:', error);
     }
+  }
+
+  private convertToMulaw(audioBuffer: Buffer): Buffer {
+    // CRITICAL TODO: Implement proper audio conversion
+    // ElevenLabs returns MP3 (or MP3_44100_128 format)
+    // Twilio requires: 8kHz mono mulaw (G.711)
+    // 
+    // Required steps:
+    // 1. Decode MP3 to PCM samples
+    // 2. Resample from 44.1kHz (or source rate) to 8kHz
+    // 3. Convert stereo to mono if needed
+    // 4. Encode PCM to mulaw (G.711)
+    //
+    // Implementation options:
+    // A. ffmpeg via fluent-ffmpeg:
+    //    - Install: npm install fluent-ffmpeg @ffmpeg-installer/ffmpeg
+    //    - Pipe MP3 → ffmpeg → mulaw output
+    // B. Pure JS libraries:
+    //    - mp3-parser + audio-buffer-utils + g711
+    //    - Less reliable but no native dependencies
+    // C. External service:
+    //    - Send to conversion API
+    //    - Adds latency
+    //
+    // For now, returning raw MP3 buffer (WILL NOT WORK with Twilio)
+    
+    console.error('[MediaStream] CRITICAL: Audio format conversion not implemented!');
+    console.error('[MediaStream] Twilio requires 8kHz mulaw, ElevenLabs returns MP3');
+    console.error('[MediaStream] Audio playback will fail until this is fixed');
+    
+    return audioBuffer; // This will NOT work!
   }
 
   getSession(callSid: string): StreamSession | undefined {
