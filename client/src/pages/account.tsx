@@ -140,42 +140,34 @@ export default function Account() {
             </CardContent>
           </Card>
 
-          {/* API Keys */}
+          {/* Credits/Balance */}
           <Card>
             <CardHeader>
-              <CardTitle>Clés API</CardTitle>
+              <CardTitle>Solde et crédits</CardTitle>
               <CardDescription>
-                Ajoutez vos propres clés API pour les services externes
+                Votre solde disponible pour utiliser les services d'IA
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-2">
-                <Label htmlFor="openai-key">OpenAI API Key</Label>
-                <Input
-                  id="openai-key"
-                  type="password"
-                  placeholder="sk-..."
-                  data-testid="input-openai-key"
-                />
+            <CardContent>
+              <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
+                <div>
+                  <p className="text-sm text-muted-foreground">Solde actuel</p>
+                  <p className="text-3xl font-bold font-mono" data-testid="balance">
+                    {orgLoading ? (
+                      <Skeleton className="h-9 w-24" />
+                    ) : (
+                      `${organization?.balance?.toFixed(2) || "0.00"} €`
+                    )}
+                  </p>
+                </div>
+                <Button variant="default" data-testid="button-add-credits">
+                  <DollarSign className="w-4 h-4" />
+                  Recharger
+                </Button>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="elevenlabs-key">ElevenLabs API Key</Label>
-                <Input
-                  id="elevenlabs-key"
-                  type="password"
-                  placeholder="..."
-                  data-testid="input-elevenlabs-key"
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="twilio-sid">Twilio Account SID</Label>
-                <Input
-                  id="twilio-sid"
-                  type="password"
-                  placeholder="AC..."
-                  data-testid="input-twilio-sid"
-                />
-              </div>
+              <p className="text-xs text-muted-foreground mt-3">
+                Les crédits sont utilisés automatiquement pour vos appels, l'utilisation des modèles IA, et la synthèse vocale.
+              </p>
             </CardContent>
           </Card>
 
