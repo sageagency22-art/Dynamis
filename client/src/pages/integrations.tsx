@@ -1,46 +1,73 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Check } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Check, ExternalLink, AlertCircle } from "lucide-react";
 import {
   SiGoogle,
   SiNotion,
-  SiStripe,
   SiSlack,
   SiTrello,
   SiAsana,
   SiHubspot,
   SiSalesforce,
-  SiZapier,
   SiAirtable,
   SiCalendly,
   SiGooglecalendar,
 } from "react-icons/si";
 import type { Integration } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
-const AVAILABLE_INTEGRATIONS = [
-  { id: "google-calendar", name: "Google Calendar", icon: SiGooglecalendar, description: "Gérer les rendez-vous et événements" },
-  { id: "notion", name: "Notion", icon: SiNotion, description: "Synchroniser avec vos bases de données Notion" },
-  { id: "stripe", name: "Stripe", icon: SiStripe, description: "Traiter les paiements" },
-  { id: "slack", name: "Slack", icon: SiSlack, description: "Notifications et messages" },
-  { id: "hubspot", name: "HubSpot", icon: SiHubspot, description: "CRM et marketing automation" },
-  { id: "salesforce", name: "Salesforce", icon: SiSalesforce, description: "Gestion de la relation client" },
-  { id: "calendly", name: "Calendly", icon: SiCalendly, description: "Planification de rendez-vous" },
-  { id: "trello", name: "Trello", icon: SiTrello, description: "Gestion de projets et tâches" },
-  { id: "asana", name: "Asana", icon: SiAsana, description: "Collaboration et gestion de projet" },
-  { id: "airtable", name: "Airtable", icon: SiAirtable, description: "Base de données collaborative" },
-  { id: "zapier", name: "Zapier", icon: SiZapier, description: "Automatisation de workflows" },
-  { id: "google-sheets", name: "Google Sheets", icon: SiGoogle, description: "Feuilles de calcul collaboratives" },
-];
+interface IntegrationProvider {
+  id: string;
+  name: string;
+  displayName: string;
+  provider: string;
+  category: string;
+  description: string;
+  iconUrl?: string;
+  connectorType: "replit" | "manual";
+  connectorId?: string;
+  oauthConfig?: {
+    authorizationUrl: string;
+    tokenUrl: string;
+    scopes: string[];
+  };
+  capabilities: string[];
+  enabled: boolean;
+}
+
+const INTEGRATION_ICONS: Record<string, any> = {
+  "google-calendar": SiGooglecalendar,
+  "google-sheets": SiGoogle,
+  "notion": SiNotion,
+  "slack": SiSlack,
+  "hubspot": SiHubspot,
+  "salesforce": SiSalesforce,
+  "trello": SiTrello,
+  "asana": SiAsana,
+  "airtable": SiAirtable,
+  "calendly": SiCalendly,
+};
 
 export default function Integrations() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const [connectingProvider, setConnectingProvider] = useState<string | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState<IntegrationProvider | null>(null);
+  const [showConnectDialog, setShowConnectDialog] = useState(false);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -55,8 +82,74 @@ export default function Integrations() {
     }
   }, [isAuthenticated, authLoading, toast]);
 
-  const { data: connectedIntegrations, isLoading } = useQuery<Integration[]>({
+  const { data: catalog, isLoading: catalogLoading } = useQuery<IntegrationProvider[]>({
+    queryKey: ["/api/integrations/catalog"],
+    enabled: isAuthenticated,
+  });
+
+  const { data: connectedIntegrations, isLoading: integrationsLoading } = useQuery<Integration[]>({
     queryKey: ["/api/integrations"],
+    enabled: isAuthenticated,
+  });
+
+  const connectMutation = useMutation({
+    mutationFn: async (providerId: string) => {
+      const redirectUri = `${window.location.origin}/integrations/callback`;
+      const response = await apiRequest("POST", "/api/integrations/connect", { providerId, redirectUri });
+      if (!response.ok) {
+        throw new Error("Failed to initiate connection");
+      }
+      return await response.json() as {
+        type: "replit" | "oauth";
+        connectorId?: string;
+        authUrl?: string;
+        state?: string;
+      };
+    },
+    onSuccess: (data, providerId) => {
+      if (data.type === "replit") {
+        toast({
+          title: "Connecteur Replit",
+          description: "Utilisez le panneau Replit pour configurer cette intégration.",
+        });
+        // TODO: Trigger Replit connector setup UI
+      } else if (data.authUrl) {
+        // Redirect to OAuth authorization
+        window.location.href = data.authUrl;
+      }
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Erreur de connexion",
+        description: error.message || "Impossible d'initier la connexion",
+        variant: "destructive",
+      });
+      setConnectingProvider(null);
+    },
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async (integrationId: string) => {
+      const response = await apiRequest("POST", `/api/integrations/disconnect/${integrationId}`);
+      if (!response.ok) {
+        throw new Error("Failed to disconnect");
+      }
+      return await response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/integrations"] });
+      toast({
+        title: "Intégration déconnectée",
+        description: "L'intégration a été déconnectée avec succès",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Erreur",
+        description: error.message || "Impossible de déconnecter l'intégration",
+        variant: "destructive",
+      });
+    },
   });
 
   if (authLoading || !isAuthenticated) {
@@ -77,8 +170,50 @@ export default function Integrations() {
     );
   }
 
-  const isConnected = (integrationId: string) => {
-    return connectedIntegrations?.some((int) => int.type === integrationId && int.connected);
+  const isLoading = catalogLoading || integrationsLoading;
+
+  const getIntegrationStatus = (provider: IntegrationProvider) => {
+    const connected = connectedIntegrations?.find(
+      (int) => int.provider === provider.provider && int.connected
+    );
+    return connected;
+  };
+
+  const handleConnect = (provider: IntegrationProvider) => {
+    setSelectedProvider(provider);
+    
+    if (!provider.enabled) {
+      toast({
+        title: "Intégration désactivée",
+        description: "Cette intégration n'est pas encore disponible.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (provider.connectorType === "manual") {
+      // For manual OAuth, show dialog first
+      setShowConnectDialog(true);
+    } else {
+      // For Replit connectors, initiate directly
+      setConnectingProvider(provider.id);
+      connectMutation.mutate(provider.id);
+    }
+  };
+
+  const handleConfirmConnect = () => {
+    if (selectedProvider) {
+      setConnectingProvider(selectedProvider.id);
+      setShowConnectDialog(false);
+      connectMutation.mutate(selectedProvider.id);
+    }
+  };
+
+  const handleDisconnect = (provider: IntegrationProvider) => {
+    const connected = getIntegrationStatus(provider);
+    if (connected) {
+      disconnectMutation.mutate(connected.id);
+    }
   };
 
   return (
@@ -99,44 +234,70 @@ export default function Integrations() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {AVAILABLE_INTEGRATIONS.map((integration) => {
-              const connected = isConnected(integration.id);
-              const Icon = integration.icon;
+            {catalog?.map((provider) => {
+              const connected = getIntegrationStatus(provider);
+              const Icon = INTEGRATION_ICONS[provider.id] || SiGoogle;
+              const isConnecting = connectingProvider === provider.id;
               
               return (
                 <Card
-                  key={integration.id}
+                  key={provider.id}
                   className="hover-elevate transition-all"
-                  data-testid={`integration-${integration.id}`}
+                  data-testid={`integration-${provider.id}`}
                 >
                   <CardHeader className="space-y-3">
                     <div className="flex items-start justify-between">
                       <div className="flex items-center justify-center w-12 h-12 rounded-lg bg-muted">
                         <Icon className="w-6 h-6" />
                       </div>
-                      {connected && (
-                        <Badge variant="default" className="gap-1">
-                          <Check className="w-3 h-3" />
-                          Connecté
-                        </Badge>
-                      )}
+                      <div className="flex flex-col gap-1">
+                        {connected && (
+                          <Badge variant="default" className="gap-1">
+                            <Check className="w-3 h-3" />
+                            Connecté
+                          </Badge>
+                        )}
+                        {!provider.enabled && (
+                          <Badge variant="secondary" className="gap-1">
+                            <AlertCircle className="w-3 h-3" />
+                            Bientôt
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <div>
-                      <CardTitle className="text-base">{integration.name}</CardTitle>
+                      <CardTitle className="text-base">{provider.displayName}</CardTitle>
                       <CardDescription className="text-xs mt-1">
-                        {integration.description}
+                        {provider.description}
                       </CardDescription>
                     </div>
                   </CardHeader>
                   <CardContent>
-                    <Button
-                      variant={connected ? "outline" : "default"}
-                      size="sm"
-                      className="w-full"
-                      data-testid={`button-${integration.id}`}
-                    >
-                      {connected ? "Gérer" : "Connecter"}
-                    </Button>
+                    {connected ? (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="flex-1"
+                          disabled={disconnectMutation.isPending}
+                          onClick={() => handleDisconnect(provider)}
+                          data-testid={`button-disconnect-${provider.id}`}
+                        >
+                          Déconnecter
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        className="w-full"
+                        disabled={!provider.enabled || isConnecting}
+                        onClick={() => handleConnect(provider)}
+                        data-testid={`button-connect-${provider.id}`}
+                      >
+                        {isConnecting ? "Connexion..." : "Connecter"}
+                      </Button>
+                    )}
                   </CardContent>
                 </Card>
               );
@@ -144,6 +305,40 @@ export default function Integrations() {
           </div>
         )}
       </div>
+
+      {/* OAuth Connection Dialog */}
+      <Dialog open={showConnectDialog} onOpenChange={setShowConnectDialog}>
+        <DialogContent data-testid="dialog-connect">
+          <DialogHeader>
+            <DialogTitle>Connecter {selectedProvider?.displayName}</DialogTitle>
+            <DialogDescription>
+              Vous allez être redirigé vers {selectedProvider?.displayName} pour autoriser l'accès.
+              Une fois autorisé, vous reviendrez ici automatiquement.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2 p-4 rounded-lg bg-muted">
+            <ExternalLink className="w-4 h-4 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">
+              Cette action ouvrira une nouvelle page
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowConnectDialog(false)}
+              data-testid="button-cancel"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleConfirmConnect}
+              data-testid="button-confirm-connect"
+            >
+              Continuer
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

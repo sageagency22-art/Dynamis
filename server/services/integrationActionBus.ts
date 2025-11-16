@@ -89,7 +89,7 @@ export class IntegrationActionBus {
       result.push({
         provider: integration.provider,
         providerName: integration.displayName,
-        connected: integration.connected,
+        connected: integration.connected || false,
         actions,
       });
     }
@@ -194,7 +194,7 @@ export class IntegrationActionBus {
     // Slack API calls
     switch (action.actionKey) {
       case "sendMessage":
-        return this.slackSendMessage(integration.accessToken, input);
+        return this.slackSendMessage(integration.accessToken, input as { channel: string; text: string; threadTs?: string });
       default:
         throw new Error(`Unknown Slack action: ${action.actionKey}`);
     }
