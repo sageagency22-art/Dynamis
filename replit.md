@@ -58,19 +58,29 @@ MGX Voice AI is a B2B SaaS platform for creating, configuring, and deploying AI 
 6. **Voice Synthesis**: ElevenLabs converts text to audio
 7. **Audio Playback**: Streams audio back to caller via WebSocket
 
-**Known Limitations & Critical TODOs**:
-- 🔴 **CRITICAL: Audio conversion not implemented**
-  - Incoming: Twilio sends mulaw → Deepgram expects PCM/WAV (conversion needed)
-  - Outgoing: ElevenLabs returns MP3 → Twilio expects 8kHz mulaw (conversion needed)
-  - Impact: Voice pipeline works but audio playback will fail
-  - Solution: Implement ffmpeg-based conversion (MP3 → PCM → 8kHz mono → mulaw)
+**Audio Conversion Status** (November 16, 2025):
+- ✅ **FFmpeg integration implemented** with fluent-ffmpeg package
+- ✅ **convertToMulaw()**: Converts ElevenLabs MP3 → raw 8kHz mulaw for Twilio
+  - Uses `-acodec pcm_mulaw -ar 8000 -ac 1 -f mulaw` output options
+  - Outputs 160-byte frames for Twilio media streaming
+  - Includes hex logging to verify headerless output
+- ✅ **convertToPCM()**: Converts Twilio mulaw → 16kHz PCM WAV for Deepgram
+  - Uses `-f mulaw -ar 8000 -ac 1` input options to parse raw frames
+  - Converts to 16kHz PCM WAV format for Deepgram transcription
   
+- ⚠️ **Known Issues** (requires real Twilio testing to validate):
+  - FFmpeg may still emit headers despite `-f mulaw` flag
+  - Frame alignment with Twilio's 160-byte chunks needs validation
+  - Requires end-to-end testing with ngrok + Twilio call
+
+**Other TODOs**:
 - ⏳ Twilio signature validation for webhook security
 - ⏳ Advanced node connections (currently sequential execution)
 - ⏳ Real-time transcription display in UI
 - ⏳ Sentiment analysis during calls
 - ⏳ Voice Activity Detection (VAD) for better turn detection
 - ⏳ Interrupt handling (allow users to interrupt agent)
+- ⏳ End-to-end audio testing with real Twilio media streams
 
 ### SaaS Architecture Pivot
 **Centralized API Key Management**:

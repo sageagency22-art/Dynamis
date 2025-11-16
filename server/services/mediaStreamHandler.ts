@@ -3,6 +3,11 @@ import { deepgramClient } from './deepgramClient';
 import { openaiClient } from './openaiClient';
 import { elevenLabsClient } from './elevenLabsClient';
 import type { Agent, AgentNode } from '@shared/schema';
+import ffmpeg from 'fluent-ffmpeg';
+import ffmpegPath from '@ffmpeg-installer/ffmpeg';
+import { Readable, PassThrough } from 'stream';
+
+ffmpeg.setFfmpegPath(ffmpegPath.path);
 
 interface StreamSession {
   callSid: string;
@@ -160,16 +165,15 @@ export class MediaStreamHandler {
 
   private async transcribeAudio(audioBuffer: Buffer): Promise<string> {
     try {
-      // NOTE: Twilio sends mulaw audio. Deepgram expects WAV/PCM.
-      // In production, convert mulaw → PCM before sending to Deepgram
-      // For now, attempt transcription with raw buffer
-      
       if (audioBuffer.length < 1000) {
         // Skip very short audio clips
         return '';
       }
 
-      const result = await deepgramClient.transcribeAudio(audioBuffer, {
+      // Convert mulaw → PCM for Deepgram
+      const pcmBuffer = await this.convertToPCM(audioBuffer);
+
+      const result = await deepgramClient.transcribeAudio(pcmBuffer, {
         language: 'fr',
         model: 'nova-2',
         punctuate: true,
@@ -276,9 +280,7 @@ export class MediaStreamHandler {
       const mp3Buffer = audioResult as Buffer;
       
       // Convert MP3 to mulaw for Twilio
-      // CRITICAL: This conversion is NOT implemented - audio will not work
-      // TODO: Implement MP3 → PCM → 8kHz mono → mulaw conversion
-      const mulawBuffer = this.convertToMulaw(mp3Buffer);
+      const mulawBuffer = await this.convertToMulaw(mp3Buffer);
       
       // Chunk the mulaw buffer BEFORE base64 encoding
       // Twilio expects 160-byte mulaw frames, each encoded separately
@@ -317,35 +319,75 @@ export class MediaStreamHandler {
     }
   }
 
-  private convertToMulaw(audioBuffer: Buffer): Buffer {
-    // CRITICAL TODO: Implement proper audio conversion
-    // ElevenLabs returns MP3 (or MP3_44100_128 format)
-    // Twilio requires: 8kHz mono mulaw (G.711)
-    // 
-    // Required steps:
-    // 1. Decode MP3 to PCM samples
-    // 2. Resample from 44.1kHz (or source rate) to 8kHz
-    // 3. Convert stereo to mono if needed
-    // 4. Encode PCM to mulaw (G.711)
-    //
-    // Implementation options:
-    // A. ffmpeg via fluent-ffmpeg:
-    //    - Install: npm install fluent-ffmpeg @ffmpeg-installer/ffmpeg
-    //    - Pipe MP3 → ffmpeg → mulaw output
-    // B. Pure JS libraries:
-    //    - mp3-parser + audio-buffer-utils + g711
-    //    - Less reliable but no native dependencies
-    // C. External service:
-    //    - Send to conversion API
-    //    - Adds latency
-    //
-    // For now, returning raw MP3 buffer (WILL NOT WORK with Twilio)
-    
-    console.error('[MediaStream] CRITICAL: Audio format conversion not implemented!');
-    console.error('[MediaStream] Twilio requires 8kHz mulaw, ElevenLabs returns MP3');
-    console.error('[MediaStream] Audio playback will fail until this is fixed');
-    
-    return audioBuffer; // This will NOT work!
+  private async convertToMulaw(mp3Buffer: Buffer): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const buffers: Buffer[] = [];
+      const inputStream = new Readable();
+      inputStream.push(mp3Buffer);
+      inputStream.push(null);
+
+      const outputStream = new PassThrough();
+
+      outputStream.on('data', (chunk: Buffer) => {
+        buffers.push(chunk);
+      });
+
+      outputStream.on('end', () => {
+        const result = Buffer.concat(buffers);
+        console.log(`[MediaStream] Converted MP3 (${mp3Buffer.length} bytes) → raw mulaw (${result.length} bytes)`);
+        console.log(`[MediaStream] First 8 bytes (hex): ${result.slice(0, 8).toString('hex')}`);
+        resolve(result);
+      });
+
+      ffmpeg(inputStream)
+        .inputFormat('mp3')
+        .audioCodec('pcm_mulaw')
+        .audioFrequency(8000)
+        .audioChannels(1)
+        .format('mulaw')
+        .on('error', (err: Error) => {
+          console.error('[MediaStream] FFmpeg conversion error (MP3→mulaw):', err);
+          reject(err);
+        })
+        .on('start', (cmd: string) => {
+          console.log(`[MediaStream] FFmpeg command: ${cmd}`);
+        })
+        .pipe(outputStream);
+    });
+  }
+
+  private async convertToPCM(mulawBuffer: Buffer): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const buffers: Buffer[] = [];
+      const inputStream = new Readable();
+      inputStream.push(mulawBuffer);
+      inputStream.push(null);
+
+      const outputStream = new PassThrough();
+
+      outputStream.on('data', (chunk: Buffer) => {
+        buffers.push(chunk);
+      });
+
+      outputStream.on('end', () => {
+        const result = Buffer.concat(buffers);
+        console.log(`[MediaStream] Converted raw mulaw (${mulawBuffer.length} bytes) → PCM WAV (${result.length} bytes)`);
+        resolve(result);
+      });
+
+      ffmpeg(inputStream)
+        .inputFormat('mulaw')
+        .inputOptions(['-f mulaw', '-ar 8000', '-ac 1'])
+        .audioCodec('pcm_s16le')
+        .audioFrequency(16000)
+        .audioChannels(1)
+        .format('wav')
+        .on('error', (err: Error) => {
+          console.error('[MediaStream] FFmpeg conversion error (mulaw→PCM):', err);
+          reject(err);
+        })
+        .pipe(outputStream);
+    });
   }
 
   getSession(callSid: string): StreamSession | undefined {
