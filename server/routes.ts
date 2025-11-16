@@ -155,6 +155,79 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Generate voice preview
+  app.post("/api/voices/preview", isAuthenticated, async (req: any, res) => {
+    try {
+      const { voiceId, provider } = req.body;
+      
+      if (!voiceId || !provider) {
+        return res.status(400).json({ message: "voiceId and provider are required" });
+      }
+
+      const voice = voiceCatalog.find(v => v.id === voiceId && v.provider === provider);
+      if (!voice) {
+        return res.status(404).json({ message: "Voice not found" });
+      }
+
+      const sampleText = voice.sampleText || "Bonjour, ceci est un exemple de ma voix.";
+
+      // Générer l'audio selon le provider
+      let audioBuffer: Buffer;
+
+      if (provider === 'elevenlabs') {
+        const apiKey = process.env.ELEVENLABS_API_KEY;
+        if (!apiKey) {
+          return res.status(500).json({ message: "ElevenLabs API key not configured" });
+        }
+        const client = createElevenLabsClient(apiKey);
+        const result = await client.textToSpeech(sampleText, voiceId, { stream: false });
+        if (result instanceof Buffer) {
+          audioBuffer = result;
+        } else {
+          throw new Error("Expected Buffer from ElevenLabs TTS");
+        }
+      } else if (provider === 'openai') {
+        const apiKey = process.env.OPENAI_API_KEY;
+        if (!apiKey) {
+          return res.status(500).json({ message: "OpenAI API key not configured" });
+        }
+        
+        // OpenAI TTS API
+        const response = await fetch('https://api.openai.com/v1/audio/speech', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'tts-1',
+            voice: voiceId,
+            input: sampleText,
+            speed: 1.0,
+          }),
+        });
+
+        if (!response.ok) {
+          throw new Error(`OpenAI TTS failed: ${response.statusText}`);
+        }
+
+        audioBuffer = Buffer.from(await response.arrayBuffer());
+      } else {
+        // Pour Google et Azure, retourner un message temporaire
+        return res.status(501).json({ 
+          message: `Preview not yet implemented for ${provider}. Coming soon!` 
+        });
+      }
+
+      // Retourner l'audio en MP3
+      res.set('Content-Type', 'audio/mpeg');
+      res.send(audioBuffer);
+    } catch (error) {
+      console.error("Error generating voice preview:", error);
+      res.status(500).json({ message: "Failed to generate voice preview" });
+    }
+  });
+
   // Get ElevenLabs voices (using platform-wide API key)
   app.get("/api/voices/elevenlabs", isAuthenticated, async (_req: any, res) => {
     // Use platform-wide API key from environment secrets

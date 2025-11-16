@@ -105,6 +105,32 @@ All secrets configured in Replit Secrets:
 - Automatic usage tracking and billing
 - Platform handles all external service integrations transparently
 
+### Voice Catalog System (November 16, 2025)
+- **Comprehensive Voice Catalog**: 55+ real voices from 4 providers
+  - ElevenLabs: 15 voices with official IDs (ultra-realistic quality)
+  - OpenAI: 8 official voices (alloy, echo, fable, onyx, nova, shimmer, ash, coral)
+  - Google Cloud: 20 voices (Neural2 & WaveNet in multiple languages)
+  - Microsoft Azure: 12 professional Neural voices
+  
+- **Advanced Filtering System**:
+  - Filter by gender (male, female, neutral)
+  - Filter by age (young, adult, senior)
+  - Filter by language/locale (multi, fr-FR, en-US, en-GB, es-ES, de-DE, it-IT, etc.)
+  - Real-time filter count and reset button
+  
+- **Voice Preview System**:
+  - POST `/api/voices/preview` endpoint generates real audio samples
+  - Supports ElevenLabs and OpenAI TTS (Google/Azure coming soon)
+  - Browser audio playback with loading states
+  - Sample text customizable per voice
+  
+- **Compact UI Design**:
+  - List view instead of cards for better space efficiency
+  - Each voice row: ~60px vs ~200px cards (70% space reduction)
+  - Lucide-react icons for gender/age (no emojis per design guidelines)
+  - Selection indicator with check icon and ring border
+  - Popular badge for top voices
+  
 ### Agent Builder Improvements
 - **NodeConfigPanel Component**: Professional tabbed interface for node configuration
   - Modern design with 4 tabs: LLM, Tools, Variables, Knowledge
@@ -112,6 +138,12 @@ All secrets configured in Replit Secrets:
   - Script/prompt editor for each node
   - Delete node functionality with confirmation
   - Graceful error handling for missing nodes
+  
+- **Voice Tab Enhancement**:
+  - Provider selector with 4 options (ElevenLabs, OpenAI, Google, Azure)
+  - Integrated VoiceCatalog component with filters
+  - Real-time voice preview playback
+  - Shows 55+ professional voices across all providers
   
 ### AI Provider Integration
 - **LLM Services**: Integrated OpenAI, Anthropic, Google, Azure, Mistral models

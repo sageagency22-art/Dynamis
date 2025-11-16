@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Check, Volume2, Play, Loader2 } from "lucide-react";
+import { Check, Volume2, Play, Loader2, User, UserCircle, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface Voice {
@@ -52,12 +52,49 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
   const uniqueLanguages = Array.from(new Set(voices?.map(v => v.languageCode) || []));
 
   const handlePlayPreview = async (voice: Voice) => {
-    setPlayingVoice(voice.id);
-    // TODO: Implémenter la génération et lecture du preview audio
-    // Pour l'instant, simulons un délai
-    setTimeout(() => {
+    try {
+      setPlayingVoice(voice.id);
+
+      // Appeler l'API pour générer le preview
+      const response = await fetch('/api/voices/preview', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
+        body: JSON.stringify({
+          voiceId: voice.id,
+          provider: voice.provider,
+        }),
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({ message: 'Failed to generate preview' }));
+        console.error('Preview error:', error.message);
+        setPlayingVoice(null);
+        return;
+      }
+
+      // Créer un blob URL et jouer l'audio
+      const audioBlob = await response.blob();
+      const audioUrl = URL.createObjectURL(audioBlob);
+      const audio = new Audio(audioUrl);
+      
+      audio.onended = () => {
+        setPlayingVoice(null);
+        URL.revokeObjectURL(audioUrl);
+      };
+      
+      audio.onerror = () => {
+        setPlayingVoice(null);
+        URL.revokeObjectURL(audioUrl);
+      };
+      
+      await audio.play();
+    } catch (error) {
+      console.error('Failed to play preview:', error);
       setPlayingVoice(null);
-    }, 2000);
+    }
   };
 
   if (!provider) {
@@ -191,14 +228,21 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
 
                 {/* Badges compacts */}
                 <div className="flex items-center gap-1.5 flex-shrink-0">
-                  <Badge variant="outline" className="text-xs px-1.5 py-0">
-                    {voice.gender === 'male' ? '👨' : voice.gender === 'female' ? '👩' : '⚪'}
+                  <Badge variant="outline" className="text-xs px-2 py-0.5 flex items-center gap-1">
+                    {voice.gender === 'male' ? (
+                      <User className="h-3 w-3" />
+                    ) : voice.gender === 'female' ? (
+                      <UserCircle className="h-3 w-3" />
+                    ) : (
+                      <Users className="h-3 w-3" />
+                    )}
+                    <span className="capitalize">{voice.gender === 'male' ? 'H' : voice.gender === 'female' ? 'F' : 'N'}</span>
                   </Badge>
-                  <Badge variant="outline" className="text-xs px-1.5 py-0">
-                    {voice.age === 'young' ? '🧒' : voice.age === 'senior' ? '👴' : '🧑'}
+                  <Badge variant="outline" className="text-xs px-2 py-0.5">
+                    {voice.age === 'young' ? 'Jeune' : voice.age === 'senior' ? 'Senior' : 'Adulte'}
                   </Badge>
                   {voice.accent && (
-                    <Badge variant="outline" className="text-xs px-1.5 py-0">
+                    <Badge variant="outline" className="text-xs px-2 py-0.5">
                       {voice.accent}
                     </Badge>
                   )}
