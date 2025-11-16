@@ -50,8 +50,23 @@ export default function Balance() {
       });
 
       if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || "Failed to create checkout session");
+        let errorMessage = "Failed to create checkout session";
+        
+        // Try to parse JSON error, fallback to text if not JSON
+        const contentType = response.headers.get("content-type");
+        if (contentType && contentType.includes("application/json")) {
+          try {
+            const error = await response.json();
+            errorMessage = error.message || errorMessage;
+          } catch (e) {
+            errorMessage = `Server error (${response.status})`;
+          }
+        } else {
+          const text = await response.text();
+          errorMessage = `Server error: ${text.substring(0, 100)}`;
+        }
+        
+        throw new Error(errorMessage);
       }
 
       return response.json();
