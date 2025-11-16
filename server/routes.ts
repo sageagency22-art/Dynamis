@@ -809,6 +809,171 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.delete("/api/integrations/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    const integration = await storage.getIntegrationById(req.params.id);
+    if (!integration || integration.organizationId !== user.organizationId) {
+      return res.status(404).json({ message: "Integration not found" });
+    }
+
+    await storage.deleteIntegration(req.params.id);
+    res.status(204).send();
+  });
+
+  // ============================================================================
+  // INTEGRATION ORCHESTRATION ROUTES
+  // ============================================================================
+
+  app.get("/api/integrations/catalog", isAuthenticated, async (req: any, res) => {
+    try {
+      const { IntegrationOrchestrator } = await import("./services/integrationOrchestrator");
+      const catalog = await IntegrationOrchestrator.getCatalog();
+      res.json(catalog);
+    } catch (error) {
+      console.error("Error fetching integrations catalog:", error);
+      res.status(500).json({ message: "Failed to fetch catalog" });
+    }
+  });
+
+  app.post("/api/integrations/connect", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    const { providerId, redirectUri } = req.body;
+    if (!providerId || !redirectUri) {
+      return res.status(400).json({ message: "Missing providerId or redirectUri" });
+    }
+
+    try {
+      const { IntegrationOrchestrator } = await import("./services/integrationOrchestrator");
+      const result = await IntegrationOrchestrator.initiateConnection(
+        user.organizationId,
+        providerId,
+        redirectUri
+      );
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error initiating connection:", error);
+      res.status(500).json({ message: error.message || "Failed to initiate connection" });
+    }
+  });
+
+  app.post("/api/integrations/callback", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    const { providerId, code, state } = req.body;
+    if (!providerId || !code || !state) {
+      return res.status(400).json({ message: "Missing required parameters" });
+    }
+
+    try {
+      const { IntegrationOrchestrator } = await import("./services/integrationOrchestrator");
+      const integration = await IntegrationOrchestrator.handleOAuthCallback(
+        user.organizationId,
+        providerId,
+        code,
+        state
+      );
+      res.json(integration);
+    } catch (error: any) {
+      console.error("Error handling OAuth callback:", error);
+      res.status(500).json({ message: error.message || "Failed to complete OAuth" });
+    }
+  });
+
+  app.post("/api/integrations/disconnect/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    try {
+      const { IntegrationOrchestrator } = await import("./services/integrationOrchestrator");
+      await IntegrationOrchestrator.disconnect(user.organizationId, req.params.id);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error disconnecting integration:", error);
+      res.status(500).json({ message: error.message || "Failed to disconnect" });
+    }
+  });
+
+  // ============================================================================
+  // INTEGRATION ACTIONS ROUTES
+  // ============================================================================
+
+  app.get("/api/integrations/actions", isAuthenticated, async (req: any, res) => {
+    try {
+      const actions = await storage.getIntegrationActions();
+      res.json(actions);
+    } catch (error) {
+      console.error("Error fetching integration actions:", error);
+      res.status(500).json({ message: "Failed to fetch actions" });
+    }
+  });
+
+  app.get("/api/integrations/actions/available", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.json([]);
+    }
+
+    try {
+      const { IntegrationActionBus } = await import("./services/integrationActionBus");
+      const available = await IntegrationActionBus.getAvailableActions(user.organizationId);
+      res.json(available);
+    } catch (error) {
+      console.error("Error fetching available actions:", error);
+      res.status(500).json({ message: "Failed to fetch available actions" });
+    }
+  });
+
+  app.post("/api/integrations/execute", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    const { provider, actionKey, input } = req.body;
+    if (!provider || !actionKey || !input) {
+      return res.status(400).json({ message: "Missing required parameters" });
+    }
+
+    try {
+      const { IntegrationActionBus } = await import("./services/integrationActionBus");
+      const result = await IntegrationActionBus.execute(
+        user.organizationId,
+        provider,
+        actionKey,
+        input
+      );
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error executing action:", error);
+      res.status(500).json({ message: error.message || "Failed to execute action" });
+    }
+  });
+
   // ============================================================================
   // DATA CENTER ROUTES
   // ============================================================================
