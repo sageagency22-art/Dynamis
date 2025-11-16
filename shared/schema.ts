@@ -256,6 +256,32 @@ export const payments = pgTable("payments", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const usageEvents = pgTable("usage_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  organizationId: varchar("organization_id").notNull().references(() => organizations.id),
+  agentId: varchar("agent_id").references(() => agents.id),
+  callId: varchar("call_id").references(() => calls.id),
+  
+  // Service details
+  serviceType: varchar("service_type", { length: 50 }).notNull(), // "llm" | "voice" | "transcription"
+  provider: varchar("provider", { length: 50 }).notNull(), // "openai" | "elevenlabs" | "deepgram" etc.
+  model: varchar("model", { length: 100 }), // Specific model/voice used
+  
+  // Usage metrics
+  units: real("units").notNull(), // tokens, minutes, characters depending on service
+  unitCost: real("unit_cost").notNull(), // Cost per unit in euros
+  rawCost: real("raw_cost").notNull(), // Actual cost from provider
+  appliedMarkup: real("applied_markup").default(1.2), // Markup multiplier (1.2 = 20% markup)
+  billedCost: real("billed_cost").notNull(), // Final cost charged to client
+  currency: varchar("currency", { length: 3 }).default("EUR"),
+  
+  // Metadata for detailed tracking
+  metadata: jsonb("metadata").$type<Record<string, any>>(),
+  
+  occurredAt: timestamp("occurred_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // ============================================================================
 // RELATIONS
 // ============================================================================
@@ -268,6 +294,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   integrations: many(integrations),
   dataCenters: many(dataCenters),
   payments: many(payments),
+  usageEvents: many(usageEvents),
 }));
 
 export const usersRelations = relations(users, ({ one }) => ({
@@ -412,3 +439,12 @@ export const insertPaymentSchema = createInsertSchema(payments).omit({
 });
 export type InsertPayment = z.infer<typeof insertPaymentSchema>;
 export type Payment = typeof payments.$inferSelect;
+
+// Usage Events
+export const insertUsageEventSchema = createInsertSchema(usageEvents).omit({
+  id: true,
+  createdAt: true,
+  occurredAt: true,
+});
+export type InsertUsageEvent = z.infer<typeof insertUsageEventSchema>;
+export type UsageEvent = typeof usageEvents.$inferSelect;
