@@ -27,9 +27,11 @@ import {
   Connection,
   Node,
   Edge,
+  NodeProps,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import type { Agent, AgentNode } from "@shared/schema";
+import { NodeConfigPanel } from "@/components/NodeConfigPanel";
 
 export default function AgentBuilder() {
   const { toast } = useToast();
@@ -37,6 +39,7 @@ export default function AgentBuilder() {
   const [, params] = useRoute("/agents/:id");
   const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState("agent");
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   const agentId = params?.id;
 
@@ -271,6 +274,8 @@ export default function AgentBuilder() {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onNodeDragStop={handleNodeDragStop}
+            onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+            onPaneClick={() => setSelectedNodeId(null)}
             fitView
           >
             <Controls />
@@ -300,19 +305,26 @@ export default function AgentBuilder() {
 
         {/* Configuration Panel */}
         <div className="w-96 border-l border-border bg-background overflow-y-auto">
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full">
-            <TabsList className="w-full justify-start rounded-none border-b border-border p-0 h-auto">
-              {["agent", "voice", "data", "advanced", "analytics", "share", "variables"].map((tab) => (
-                <TabsTrigger
-                  key={tab}
-                  value={tab}
-                  className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary capitalize"
-                  data-testid={`tab-${tab}`}
-                >
-                  {tab === "analytics" ? "Post-call" : tab}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+          {selectedNodeId ? (
+            <NodeConfigPanel
+              agentId={agentId!}
+              nodeId={selectedNodeId}
+              onClose={() => setSelectedNodeId(null)}
+            />
+          ) : (
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="h-full">
+              <TabsList className="w-full justify-start rounded-none border-b border-border p-0 h-auto">
+                {["agent", "voice", "data", "advanced", "analytics", "share", "variables"].map((tab) => (
+                  <TabsTrigger
+                    key={tab}
+                    value={tab}
+                    className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary capitalize"
+                    data-testid={`tab-${tab}`}
+                  >
+                    {tab === "analytics" ? "Post-call" : tab}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
 
             <TabsContent value="agent" className="p-4 space-y-4">
               <div className="space-y-2">
@@ -541,7 +553,8 @@ export default function AgentBuilder() {
                 </CardContent>
               </Card>
             </TabsContent>
-          </Tabs>
+            </Tabs>
+          )}
         </div>
       </div>
     </div>

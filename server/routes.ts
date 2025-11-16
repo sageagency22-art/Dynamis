@@ -17,6 +17,41 @@ import {
 } from "@shared/schema";
 import { createCheckoutSession, constructWebhookEvent, getCheckoutSession } from "./services/stripeClient";
 import { searchAvailableNumbers, purchaseNumber } from "./services/twilioClient";
+import { getLLMModels } from "./services/llmProviders";
+import { getVoiceProviders, getTranscriptionProviders } from "./services/voiceProviders";
+import { createElevenLabsClient } from "./services/elevenLabsClient";
+import type { Organization } from "@shared/schema";
+
+// ============================================================================
+// SECURITY UTILITIES
+// ============================================================================
+
+/**
+ * Remove sensitive API keys from organization object before sending to client.
+ * This prevents accidental exposure of secrets in any route that returns org data.
+ */
+function sanitizeOrganization(org: Organization): Omit<Organization, 'openaiApiKey' | 'anthropicApiKey' | 'elevenLabsApiKey' | 'deepgramApiKey' | 'azureApiKey' | 'googleApiKey' | 'mistralApiKey'> {
+  const { 
+    openaiApiKey, 
+    anthropicApiKey, 
+    elevenLabsApiKey, 
+    deepgramApiKey, 
+    azureApiKey, 
+    googleApiKey, 
+    mistralApiKey, 
+    ...safeOrg 
+  } = org;
+  return safeOrg;
+}
+
+/**
+ * Mask an API key for display (show only last 4 characters).
+ */
+function maskApiKey(key: string | null): string | null {
+  if (!key) return null;
+  if (key.length <= 4) return "****";
+  return "****" + key.slice(-4);
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup Replit Auth
@@ -74,7 +109,174 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(404).json({ message: "Organization not found" });
     }
 
-    res.json(org);
+    // SECURITY: Remove API keys before returning to client
+    res.json(sanitizeOrganization(org));
+  });
+
+  // Get organization API keys (masked for security)
+  app.get("/api/organization/api-keys", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(404).json({ message: "No organization found" });
+    }
+
+    const org = await storage.getOrganization(user.organizationId);
+    if (!org) {
+      return res.status(404).json({ message: "Organization not found" });
+    }
+
+    // Return masked keys for display
+    res.json({
+      openaiApiKey: maskApiKey(org.openaiApiKey),
+      anthropicApiKey: maskApiKey(org.anthropicApiKey),
+      elevenLabsApiKey: maskApiKey(org.elevenLabsApiKey),
+      deepgramApiKey: maskApiKey(org.deepgramApiKey),
+      azureApiKey: maskApiKey(org.azureApiKey),
+      googleApiKey: maskApiKey(org.googleApiKey),
+      mistralApiKey: maskApiKey(org.mistralApiKey),
+    });
+  });
+
+  // Update organization API keys
+  app.patch("/api/organization/api-keys", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(404).json({ message: "No organization found" });
+    }
+
+    // Validate request body - reject masked placeholders to prevent key corruption
+    const apiKeyValidator = z.string()
+      .refine(val => !val.startsWith("****"), {
+        message: "Cannot update with masked placeholder - provide real API key or omit field"
+      })
+      .optional();
+
+    const apiKeysSchema = z.object({
+      openaiApiKey: apiKeyValidator,
+      anthropicApiKey: apiKeyValidator,
+      elevenLabsApiKey: apiKeyValidator,
+      deepgramApiKey: apiKeyValidator,
+      azureApiKey: apiKeyValidator,
+      googleApiKey: apiKeyValidator,
+      mistralApiKey: apiKeyValidator,
+    });
+
+    try {
+      const validatedBody = apiKeysSchema.parse(req.body);
+      const updateData: any = {};
+      
+      // Only update keys that are provided (validation ensures no masked values)
+      if (validatedBody.openaiApiKey) {
+        updateData.openaiApiKey = validatedBody.openaiApiKey;
+      }
+      if (validatedBody.anthropicApiKey) {
+        updateData.anthropicApiKey = validatedBody.anthropicApiKey;
+      }
+      if (validatedBody.elevenLabsApiKey) {
+        updateData.elevenLabsApiKey = validatedBody.elevenLabsApiKey;
+      }
+      if (validatedBody.deepgramApiKey) {
+        updateData.deepgramApiKey = validatedBody.deepgramApiKey;
+      }
+      if (validatedBody.azureApiKey) {
+        updateData.azureApiKey = validatedBody.azureApiKey;
+      }
+      if (validatedBody.googleApiKey) {
+        updateData.googleApiKey = validatedBody.googleApiKey;
+      }
+      if (validatedBody.mistralApiKey) {
+        updateData.mistralApiKey = validatedBody.mistralApiKey;
+      }
+
+      // Don't update if no valid keys provided
+      if (Object.keys(updateData).length === 0) {
+        return res.status(400).json({ message: "No API keys provided for update" });
+      }
+
+      const updated = await storage.updateOrganization(user.organizationId, updateData);
+      
+      // Return masked keys for display
+      res.json({
+        openaiApiKey: maskApiKey(updated.openaiApiKey),
+        anthropicApiKey: maskApiKey(updated.anthropicApiKey),
+        elevenLabsApiKey: maskApiKey(updated.elevenLabsApiKey),
+        deepgramApiKey: maskApiKey(updated.deepgramApiKey),
+        azureApiKey: maskApiKey(updated.azureApiKey),
+        googleApiKey: maskApiKey(updated.googleApiKey),
+        mistralApiKey: maskApiKey(updated.mistralApiKey),
+      });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Validation error", errors: error.errors });
+      }
+      console.error("Error updating API keys:", error);
+      res.status(500).json({ message: "Failed to update API keys" });
+    }
+  });
+
+  // ============================================================================
+  // AI PROVIDER ROUTES
+  // ============================================================================
+
+  // Get available LLM models with metadata
+  app.get("/api/models", isAuthenticated, async (_req, res) => {
+    try {
+      const models = getLLMModels();
+      res.json(models);
+    } catch (error) {
+      console.error("Error fetching models:", error);
+      res.status(500).json({ message: "Failed to fetch models" });
+    }
+  });
+
+  // Get available voice providers
+  app.get("/api/voice-providers", isAuthenticated, async (_req, res) => {
+    try {
+      const providers = getVoiceProviders();
+      res.json(providers);
+    } catch (error) {
+      console.error("Error fetching voice providers:", error);
+      res.status(500).json({ message: "Failed to fetch voice providers" });
+    }
+  });
+
+  // Get available transcription providers
+  app.get("/api/transcription-providers", isAuthenticated, async (_req, res) => {
+    try {
+      const providers = getTranscriptionProviders();
+      res.json(providers);
+    } catch (error) {
+      console.error("Error fetching transcription providers:", error);
+      res.status(500).json({ message: "Failed to fetch transcription providers" });
+    }
+  });
+
+  // Get ElevenLabs voices
+  app.get("/api/voices/elevenlabs", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(404).json({ message: "No organization found" });
+    }
+
+    const org = await storage.getOrganization(user.organizationId);
+    if (!org?.elevenLabsApiKey) {
+      return res.status(400).json({ message: "ElevenLabs API key not configured" });
+    }
+
+    try {
+      const client = createElevenLabsClient(org.elevenLabsApiKey);
+      const voices = await client.getVoices();
+      res.json(voices);
+    } catch (error) {
+      console.error("Error fetching ElevenLabs voices:", error);
+      res.status(500).json({ message: "Failed to fetch voices from ElevenLabs" });
+    }
   });
 
   // ============================================================================

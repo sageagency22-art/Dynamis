@@ -37,6 +37,7 @@ export interface IStorage {
   // Organizations
   getOrganization(id: string): Promise<Organization | undefined>;
   createOrganization(org: InsertOrganization): Promise<Organization>;
+  updateOrganization(id: string, data: Partial<Organization>): Promise<Organization>;
   updateOrganizationBalance(id: string, amount: number): Promise<void>;
 
   // Agents
@@ -144,6 +145,15 @@ export class DatabaseStorage implements IStorage {
 
   async createOrganization(orgData: InsertOrganization): Promise<Organization> {
     const [org] = await db.insert(schema.organizations).values(orgData).returning();
+    return org;
+  }
+
+  async updateOrganization(id: string, data: Partial<Organization>): Promise<Organization> {
+    const [org] = await db
+      .update(schema.organizations)
+      .set(data)
+      .where(eq(schema.organizations.id, id))
+      .returning();
     return org;
   }
 

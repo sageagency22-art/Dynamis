@@ -47,6 +47,16 @@ export const organizations = pgTable("organizations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   balance: real("balance").default(0).notNull(), // Credit balance in euros
+  
+  // AI Provider API Keys (encrypted in production)
+  openaiApiKey: text("openai_api_key"),
+  anthropicApiKey: text("anthropic_api_key"),
+  elevenLabsApiKey: text("elevenlabs_api_key"),
+  deepgramApiKey: text("deepgram_api_key"),
+  azureApiKey: text("azure_api_key"),
+  googleApiKey: text("google_api_key"),
+  mistralApiKey: text("mistral_api_key"),
+  
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -112,7 +122,7 @@ export const agentNodes = pgTable("agent_nodes", {
   script: text("script"),
   
   // Tools and integrations
-  tools: jsonb("tools").$type<Array<{ integrationId: string; action: string; params: any }>>(),
+  tools: jsonb("tools").$type<Array<{ integrationId: string; action: string; params?: any }>>(),
   
   // Variables
   variables: jsonb("variables").$type<Record<string, any>>(),
