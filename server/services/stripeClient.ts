@@ -7,7 +7,7 @@ if (!stripeSecretKey) {
 }
 
 const stripe = new Stripe(stripeSecretKey, {
-  apiVersion: "2025-10-29.clover",
+  apiVersion: "2024-11-20.acacia",
 });
 
 export interface CheckoutSessionOptions {
