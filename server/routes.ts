@@ -21,6 +21,7 @@ import { getLLMModels } from "./services/llmProviders";
 import { getVoiceProviders, getTranscriptionProviders } from "./services/voiceProviders";
 import { createElevenLabsClient } from "./services/elevenLabsClient";
 import type { Organization } from "@shared/schema";
+import { voiceCatalog, voiceProviders, getVoicesByProvider } from "./data/voiceCatalog";
 
 // ============================================================================
 // SECURITY UTILITIES
@@ -134,6 +135,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching transcription providers:", error);
       res.status(500).json({ message: "Failed to fetch transcription providers" });
+    }
+  });
+
+  // Get voice catalog (all providers)
+  app.get("/api/voices", isAuthenticated, async (req: any, res) => {
+    try {
+      const provider = req.query.provider as string | undefined;
+      
+      if (provider) {
+        const voices = getVoicesByProvider(provider);
+        return res.json(voices);
+      }
+      
+      res.json(voiceCatalog);
+    } catch (error) {
+      console.error("Error fetching voice catalog:", error);
+      res.status(500).json({ message: "Failed to fetch voice catalog" });
     }
   });
 
