@@ -53,6 +53,56 @@ export class ElevenLabsClient {
     }
   }
 
+  /**
+   * Text-to-Speech with streaming support
+   */
+  async textToSpeech(
+    text: string,
+    voiceId: string,
+    options: {
+      modelId?: string;
+      stability?: number;
+      similarityBoost?: number;
+      stream?: boolean;
+    } = {}
+  ): Promise<Buffer | ReadableStream> {
+    try {
+      const response = await fetch(
+        `${this.baseUrl}/text-to-speech/${voiceId}${options.stream ? "/stream" : ""}`,
+        {
+          method: "POST",
+          headers: {
+            "xi-api-key": this.apiKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            text,
+            model_id: options.modelId || "eleven_multilingual_v2",
+            voice_settings: {
+              stability: options.stability ?? 0.5,
+              similarity_boost: options.similarityBoost ?? 0.75,
+            },
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`ElevenLabs TTS error: ${response.statusText} - ${error}`);
+      }
+
+      if (options.stream && response.body) {
+        return response.body;
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+      return Buffer.from(arrayBuffer);
+    } catch (error) {
+      console.error("ElevenLabs TTS error:", error);
+      throw error;
+    }
+  }
+
   async getVoice(voiceId: string): Promise<ElevenLabsVoice> {
     try {
       const response = await fetch(`${this.baseUrl}/voices/${voiceId}`, {

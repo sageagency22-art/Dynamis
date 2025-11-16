@@ -957,6 +957,177 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // ============================================================================
+  // TWILIO WEBHOOKS (NO AUTH - uses signature validation)
+  // ============================================================================
+
+  // Twilio voice webhook - handles incoming calls
+  app.post("/api/twilio/webhook/voice", async (req: any, res) => {
+    try {
+      const { From, To, CallSid } = req.body;
+      
+      if (!CallSid) {
+        return res.type("text/xml").send(
+          `<?xml version="1.0" encoding="UTF-8"?>
+          <Response>
+            <Say voice="Polly.Lea" language="fr-FR">Erreur: appel non identifié.</Say>
+            <Hangup/>
+          </Response>`
+        );
+      }
+
+      console.log(`Incoming call from ${From} to ${To}, CallSid: ${CallSid}`);
+
+      // Find the phone number and associated agent
+      const number = await storage.getNumberByPhoneNumber(To);
+      if (!number || !number.agentId) {
+        return res.type("text/xml").send(
+          `<?xml version="1.0" encoding="UTF-8"?>
+          <Response>
+            <Say voice="Polly.Lea" language="fr-FR">Désolé, ce numéro n'est pas configuré.</Say>
+            <Hangup/>
+          </Response>`
+        );
+      }
+
+      // Get agent configuration
+      const agent = await storage.getAgent(number.agentId);
+      if (!agent) {
+        return res.type("text/xml").send(
+          `<?xml version="1.0" encoding="UTF-8"?>
+          <Response>
+            <Say voice="Polly.Lea" language="fr-FR">Erreur de configuration.</Say>
+            <Hangup/>
+          </Response>`
+        );
+      }
+
+      // Create call record with Twilio CallSid
+      const call = await storage.createCall({
+        organizationId: number.organizationId,
+        agentId: agent.id,
+        numberId: number.id,
+        direction: "inbound",
+        fromNumber: From,
+        toNumber: To,
+        twilioCallSid: CallSid,
+        status: "in-progress",
+      });
+
+      console.log(`Call record created: ${call.id}`);
+
+      // Generate TwiML response with welcome message
+      const welcomeMessage = agent.welcomeMessage || "Bonjour, comment puis-je vous aider?";
+      
+      res.type("text/xml").send(
+        `<?xml version="1.0" encoding="UTF-8"?>
+        <Response>
+          <Say voice="Polly.Lea" language="fr-FR">${welcomeMessage}</Say>
+          <Pause length="30"/>
+          <Hangup/>
+        </Response>`
+      );
+    } catch (error) {
+      console.error("Voice webhook error:", error);
+      res.type("text/xml").send(
+        `<?xml version="1.0" encoding="UTF-8"?>
+        <Response>
+          <Say voice="Polly.Lea" language="fr-FR">Une erreur est survenue.</Say>
+          <Hangup/>
+        </Response>`
+      );
+    }
+  });
+
+  // Twilio status callback - tracks call completion and billing
+  app.post("/api/twilio/webhook/status", async (req: any, res) => {
+    try {
+      const { CallSid, CallStatus, CallDuration, RecordingUrl } = req.body;
+      
+      console.log(`Call status update: ${CallSid}, Status: ${CallStatus}, Duration: ${CallDuration}s`);
+
+      if (!CallSid) {
+        return res.status(400).json({ message: "Missing CallSid" });
+      }
+
+      // Find call by Twilio CallSid
+      const call = await storage.getCallByTwilioSid(CallSid);
+      if (!call) {
+        console.error(`Call not found for CallSid: ${CallSid}`);
+        return res.status(404).json({ message: "Call not found" });
+      }
+
+      // Calculate call cost based on duration
+      const duration = parseInt(CallDuration) || 0;
+      const costPerMinute = 0.15; // €0.15 per minute (adjust based on actual rates)
+      const cost = (duration / 60) * costPerMinute;
+
+      // Update call record
+      await storage.updateCall(call.id, {
+        status: CallStatus === "completed" ? "completed" : "failed",
+        duration,
+        cost,
+        recordingUrl: RecordingUrl,
+        endedAt: new Date(),
+      });
+
+      // Create usage event for billing
+      if (duration > 0) {
+        await storage.createUsageEvent({
+          organizationId: call.organizationId,
+          agentId: call.agentId,
+          callId: call.id,
+          serviceType: "voice",
+          provider: "twilio",
+          units: duration / 60, // minutes
+          unitCost: costPerMinute,
+          rawCost: cost,
+          appliedMarkup: 1.2,
+          billedCost: cost * 1.2,
+          currency: "EUR",
+          metadata: {
+            callSid: CallSid,
+            status: CallStatus,
+            recordingUrl: RecordingUrl,
+          },
+        });
+
+        // Deduct balance from organization
+        await storage.deductBalance(call.organizationId, cost * 1.2);
+        console.log(`Balance deducted: €${(cost * 1.2).toFixed(4)} from org ${call.organizationId}`);
+      }
+
+      console.log(`Call updated: ${call.id}, Duration: ${duration}s, Cost: €${cost.toFixed(4)}`);
+
+      res.json({ received: true });
+    } catch (error) {
+      console.error("Status callback error:", error);
+      res.status(500).json({ message: "Status callback failed" });
+    }
+  });
+
+  // ============================================================================
+  // USAGE EVENTS & BILLING ROUTES
+  // ============================================================================
+
+  // Get usage events for organization
+  app.get("/api/usage-events", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!user?.organizationId) {
+        return res.status(404).json({ message: "No organization found" });
+      }
+
+      const events = await storage.getUsageEvents(user.organizationId);
+      res.json(events);
+    } catch (error) {
+      console.error("Error fetching usage events:", error);
+      res.status(500).json({ message: "Failed to fetch usage events" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

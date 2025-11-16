@@ -25,6 +25,8 @@ import type {
   InsertDataCenterItem,
   Payment,
   InsertPayment,
+  UsageEvent,
+  InsertUsageEvent,
 } from "@shared/schema";
 import * as schema from "@shared/schema";
 
@@ -75,6 +77,7 @@ export interface IStorage {
   // Calls
   getCalls(organizationId: string): Promise<Call[]>;
   getCallsByAgent(agentId: string): Promise<Call[]>;
+  getCallByTwilioSid(twilioCallSid: string): Promise<Call | undefined>;
   createCall(call: InsertCall): Promise<Call>;
   updateCall(id: string, data: Partial<Call>): Promise<Call>;
 
@@ -102,6 +105,14 @@ export interface IStorage {
   getPayments(organizationId: string): Promise<Payment[]>;
   createPayment(payment: InsertPayment): Promise<Payment>;
   updatePayment(id: string, data: Partial<Payment>): Promise<Payment>;
+
+  // Usage Events
+  getUsageEvents(organizationId: string): Promise<UsageEvent[]>;
+  createUsageEvent(event: InsertUsageEvent): Promise<UsageEvent>;
+  deductBalance(organizationId: string, amount: number): Promise<void>;
+  
+  // Phone Number Lookup
+  getNumberByPhoneNumber(phoneNumber: string): Promise<PhoneNumber | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -320,6 +331,11 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(schema.calls).where(eq(schema.calls.agentId, agentId));
   }
 
+  async getCallByTwilioSid(twilioCallSid: string): Promise<Call | undefined> {
+    const [call] = await db.select().from(schema.calls).where(eq(schema.calls.twilioCallSid, twilioCallSid));
+    return call;
+  }
+
   async createCall(callData: InsertCall): Promise<Call> {
     const [call] = await db.insert(schema.calls).values(callData).returning();
     return call;
@@ -442,6 +458,41 @@ export class DatabaseStorage implements IStorage {
       .where(eq(schema.payments.id, id))
       .returning();
     return payment;
+  }
+
+  // ============================================================================
+  // USAGE EVENTS
+  // ============================================================================
+
+  async getUsageEvents(organizationId: string): Promise<UsageEvent[]> {
+    return db.select().from(schema.usageEvents).where(eq(schema.usageEvents.organizationId, organizationId));
+  }
+
+  async createUsageEvent(eventData: InsertUsageEvent): Promise<UsageEvent> {
+    const [event] = await db.insert(schema.usageEvents).values(eventData).returning();
+    return event;
+  }
+
+  async deductBalance(organizationId: string, amount: number): Promise<void> {
+    const [org] = await db.select().from(schema.organizations).where(eq(schema.organizations.id, organizationId));
+    if (!org) {
+      throw new Error("Organization not found");
+    }
+    
+    const newBalance = (org.balance || 0) - amount;
+    await db
+      .update(schema.organizations)
+      .set({ balance: newBalance })
+      .where(eq(schema.organizations.id, organizationId));
+  }
+
+  // ============================================================================
+  // PHONE NUMBER LOOKUP
+  // ============================================================================
+
+  async getNumberByPhoneNumber(phoneNumber: string): Promise<PhoneNumber | undefined> {
+    const [number] = await db.select().from(schema.numbers).where(eq(schema.numbers.phoneNumber, phoneNumber));
+    return number;
   }
 }
 

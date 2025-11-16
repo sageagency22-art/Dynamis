@@ -168,11 +168,12 @@ export const calls = pgTable("calls", {
   direction: varchar("direction", { length: 10 }).notNull(), // "inbound" | "outbound"
   fromNumber: varchar("from_number", { length: 20 }),
   toNumber: varchar("to_number", { length: 20 }),
+  twilioCallSid: varchar("twilio_call_sid", { length: 100 }), // Twilio unique call identifier
   
   // Call metrics
   duration: integer("duration"), // seconds
   cost: real("cost"),
-  status: varchar("status", { length: 20 }).default("completed"), // "completed" | "failed" | "no-answer"
+  status: varchar("status", { length: 20 }).default("in-progress"), // "in-progress" | "completed" | "failed" | "no-answer"
   
   // Recording and transcript
   recordingUrl: text("recording_url"),
