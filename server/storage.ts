@@ -19,6 +19,8 @@ import type {
   InsertCall,
   Integration,
   InsertIntegration,
+  IntegrationAction,
+  InsertIntegrationAction,
   DataCenter,
   InsertDataCenter,
   DataCenterItem,
@@ -87,6 +89,15 @@ export interface IStorage {
   createIntegration(integration: InsertIntegration): Promise<Integration>;
   updateIntegration(id: string, data: Partial<Integration>): Promise<Integration>;
   deleteIntegration(id: string): Promise<void>;
+  getIntegrationByProvider(organizationId: string, provider: string): Promise<Integration | undefined>;
+
+  // Integration Actions
+  getIntegrationActions(): Promise<IntegrationAction[]>;
+  getIntegrationActionsByProvider(provider: string): Promise<IntegrationAction[]>;
+  getIntegrationAction(provider: string, actionKey: string): Promise<IntegrationAction | undefined>;
+  createIntegrationAction(action: InsertIntegrationAction): Promise<IntegrationAction>;
+  updateIntegrationAction(id: string, data: Partial<IntegrationAction>): Promise<IntegrationAction>;
+  deleteIntegrationAction(id: string): Promise<void>;
 
   // Data Centers
   getDataCenters(organizationId: string): Promise<DataCenter[]>;
@@ -379,6 +390,65 @@ export class DatabaseStorage implements IStorage {
 
   async deleteIntegration(id: string): Promise<void> {
     await db.delete(schema.integrations).where(eq(schema.integrations.id, id));
+  }
+
+  async getIntegrationByProvider(organizationId: string, provider: string): Promise<Integration | undefined> {
+    const [integration] = await db.select().from(schema.integrations)
+      .where(
+        and(
+          eq(schema.integrations.organizationId, organizationId),
+          eq(schema.integrations.provider, provider),
+          eq(schema.integrations.connected, true)
+        )
+      );
+    return integration;
+  }
+
+  // ============================================================================
+  // INTEGRATION ACTIONS
+  // ============================================================================
+
+  async getIntegrationActions(): Promise<IntegrationAction[]> {
+    return db.select().from(schema.integrationActions).where(eq(schema.integrationActions.enabled, true));
+  }
+
+  async getIntegrationActionsByProvider(provider: string): Promise<IntegrationAction[]> {
+    return db.select().from(schema.integrationActions)
+      .where(
+        and(
+          eq(schema.integrationActions.provider, provider),
+          eq(schema.integrationActions.enabled, true)
+        )
+      );
+  }
+
+  async getIntegrationAction(provider: string, actionKey: string): Promise<IntegrationAction | undefined> {
+    const [action] = await db.select().from(schema.integrationActions)
+      .where(
+        and(
+          eq(schema.integrationActions.provider, provider),
+          eq(schema.integrationActions.actionKey, actionKey)
+        )
+      );
+    return action;
+  }
+
+  async createIntegrationAction(actionData: InsertIntegrationAction): Promise<IntegrationAction> {
+    const [action] = await db.insert(schema.integrationActions).values(actionData).returning();
+    return action;
+  }
+
+  async updateIntegrationAction(id: string, data: Partial<IntegrationAction>): Promise<IntegrationAction> {
+    const [updated] = await db
+      .update(schema.integrationActions)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(schema.integrationActions.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteIntegrationAction(id: string): Promise<void> {
+    await db.delete(schema.integrationActions).where(eq(schema.integrationActions.id, id));
   }
 
   // ============================================================================

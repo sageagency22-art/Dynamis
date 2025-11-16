@@ -204,16 +204,49 @@ export const integrations = pgTable("integrations", {
   displayName: text("display_name").notNull(),
   iconUrl: text("icon_url"),
   
+  // Provider information
+  provider: varchar("provider", { length: 50 }).notNull(), // "google" | "notion" | "hubspot" | "slack" | etc.
+  connectorType: varchar("connector_type", { length: 20 }).notNull().default("manual"), // "replit" | "manual"
+  connectorId: varchar("connector_id", { length: 200 }), // For Replit connectors: connector ID
+  scopes: text("scopes").array(), // OAuth scopes requested
+  
   // Connection status
   connected: boolean("connected").default(false),
   
-  // OAuth tokens (encrypted in production)
+  // OAuth tokens (encrypted in production, null for Replit connectors)
   accessToken: text("access_token"),
   refreshToken: text("refresh_token"),
   expiresAt: timestamp("expires_at"),
   
+  // Metadata
+  metadata: jsonb("metadata").$type<Record<string, any>>(), // Provider-specific data (email, workspace, etc.)
+  
   // Configuration
   config: jsonb("config").$type<Record<string, any>>(),
+  
+  lastSyncedAt: timestamp("last_synced_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Integration Actions Registry - defines available actions per provider
+export const integrationActions = pgTable("integration_actions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  
+  // Action identification
+  provider: varchar("provider", { length: 50 }).notNull(), // "google-calendar" | "notion" | etc.
+  actionKey: varchar("action_key", { length: 100 }).notNull(), // "createEvent" | "createPage" | etc.
+  displayName: text("display_name").notNull(),
+  description: text("description"),
+  category: varchar("category", { length: 50 }), // "calendar" | "tasks" | "crm" | etc.
+  
+  // Schema and configuration
+  inputSchema: jsonb("input_schema").$type<Record<string, any>>(), // JSON schema for parameters
+  outputSchema: jsonb("output_schema").$type<Record<string, any>>(), // Expected response structure
+  
+  // Version and availability
+  version: varchar("version", { length: 20 }).default("1.0.0"),
+  enabled: boolean("enabled").default(true),
   
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
@@ -412,9 +445,19 @@ export const insertIntegrationSchema = createInsertSchema(integrations).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+  lastSyncedAt: true,
 });
 export type InsertIntegration = z.infer<typeof insertIntegrationSchema>;
 export type Integration = typeof integrations.$inferSelect;
+
+// Integration Actions
+export const insertIntegrationActionSchema = createInsertSchema(integrationActions).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertIntegrationAction = z.infer<typeof insertIntegrationActionSchema>;
+export type IntegrationAction = typeof integrationActions.$inferSelect;
 
 // Data Centers
 export const insertDataCenterSchema = createInsertSchema(dataCenters).omit({
