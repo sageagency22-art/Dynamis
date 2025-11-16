@@ -47,14 +47,27 @@ export function NodeConfigPanel({ agentId, nodeId, onClose }: NodeConfigPanelPro
   const isLoading = nodesLoading;
 
   // Fetch available LLM models
-  const { data: models = [] } = useQuery<LLMModel[]>({
+  const { data: models = [], isLoading: modelsLoading } = useQuery<LLMModel[]>({
     queryKey: ["/api/models"],
   });
 
   // Update node mutation
   const updateNodeMutation = useMutation({
     mutationFn: async (data: Partial<AgentNode>) => {
-      return await apiRequest("PATCH", `/api/nodes/${nodeId}`, data);
+      const res = await apiRequest("PATCH", `/api/nodes/${nodeId}`, data);
+      
+      // Check if request was successful
+      if (!res.ok) {
+        const error = await res.text();
+        throw new Error(error || `Failed to update node: ${res.status}`);
+      }
+      
+      // Only parse JSON if response has content
+      const contentType = res.headers.get("content-type");
+      if (contentType && contentType.includes("application/json")) {
+        return await res.json();
+      }
+      return { success: true };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/agents", agentId, "nodes"] });
@@ -75,7 +88,11 @@ export function NodeConfigPanel({ agentId, nodeId, onClose }: NodeConfigPanelPro
   // Delete node mutation
   const deleteNodeMutation = useMutation({
     mutationFn: async () => {
-      return await apiRequest("DELETE", `/api/nodes/${nodeId}`);
+      const res = await apiRequest("DELETE", `/api/nodes/${nodeId}`);
+      if (!res.ok) {
+        throw new Error(`Failed to delete node: ${res.status}`);
+      }
+      return true;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/agents", agentId, "nodes"] });
@@ -216,21 +233,32 @@ export function NodeConfigPanel({ agentId, nodeId, onClose }: NodeConfigPanelPro
               <Select
                 value={node.llmModel || ""}
                 onValueChange={(value) => updateNodeMutation.mutate({ llmModel: value })}
+                disabled={modelsLoading}
               >
                 <SelectTrigger id="model-select" data-testid="select-llm-model">
-                  <SelectValue placeholder="Select a model..." />
+                  <SelectValue placeholder={modelsLoading ? "Loading models..." : "Select a model..."} />
                 </SelectTrigger>
                 <SelectContent>
-                  {models.map((model) => (
-                    <SelectItem key={model.id} value={model.id}>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{model.name}</span>
-                        <Badge variant="outline" className="text-xs">
-                          {model.provider}
-                        </Badge>
-                      </div>
+                  {modelsLoading ? (
+                    <SelectItem value="__loading__" disabled>
+                      Loading models...
                     </SelectItem>
-                  ))}
+                  ) : models.length === 0 ? (
+                    <SelectItem value="__empty__" disabled>
+                      No models available
+                    </SelectItem>
+                  ) : (
+                    models.map((model) => (
+                      <SelectItem key={model.id} value={model.id}>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{model.name}</span>
+                          <Badge variant="outline" className="text-xs">
+                            {model.provider}
+                          </Badge>
+                        </div>
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
 

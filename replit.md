@@ -4,6 +4,36 @@
 
 MGX Voice AI is a B2B SaaS platform for creating, configuring, and deploying AI voice agents without code. The platform enables businesses to build voice agents that can handle phone calls, qualify leads, schedule appointments, provide support, and integrate with external services. It features a visual node-based builder interface (similar to n8n/Rounded) for designing conversation flows, comprehensive analytics dashboards, and native integrations with popular business tools.
 
+## Recent Changes (November 16, 2025)
+
+### Agent Builder Improvements
+- **NodeConfigPanel Component**: Professional tabbed interface for node configuration
+  - Modern design with 4 tabs: LLM, Tools, Variables, Knowledge
+  - LLM tab: Model selector with detailed metadata (cost, context window, features)
+  - Script/prompt editor for each node
+  - Delete node functionality with confirmation
+  - Graceful error handling for missing nodes
+  
+### AI Provider Integration
+- **LLM Services**: Integrated OpenAI, Anthropic, Google, Azure, Mistral models
+  - Complete metadata including cost per minute, context windows, features
+  - GET `/api/models` endpoint returns all available models with pricing
+  
+- **Voice Services**: ElevenLabs voice synthesis integration
+  - GET `/api/voices/elevenlabs` fetches available voices from API
+  - Voice provider metadata via `/api/voice-providers`
+  
+- **Transcription Services**: Deepgram and other providers
+  - GET `/api/transcription-providers` for available services
+
+### Security Enhancements
+- **API Key Management**: Secure storage and handling of provider API keys
+  - 7 API key fields in organizations table (OpenAI, Anthropic, ElevenLabs, Deepgram, Azure, Google, Mistral)
+  - GET `/api/organization/api-keys` returns masked keys only (shows last 4 chars)
+  - PATCH `/api/organization/api-keys` with Zod validation rejecting masked values
+  - Centralized `sanitizeOrganization()` utility prevents accidental key exposure
+  - GET `/api/organization` never returns API keys (stripped before response)
+
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.

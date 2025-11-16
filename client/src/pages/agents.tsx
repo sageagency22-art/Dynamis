@@ -41,7 +41,8 @@ export default function Agents() {
 
   const createMutation = useMutation({
     mutationFn: async (name: string) => {
-      return await apiRequest("POST", "/api/agents", { name });
+      const res = await apiRequest("POST", "/api/agents", { name });
+      return await res.json();
     },
     onSuccess: (data: Agent) => {
       queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
