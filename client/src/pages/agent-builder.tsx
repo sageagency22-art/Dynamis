@@ -266,48 +266,53 @@ export default function AgentBuilder() {
       </div>
 
       <div className="flex flex-1 overflow-hidden">
-        {/* Canvas Area */}
-        <div className="flex-1 relative bg-muted/5" style={{ width: '100%', height: '100%' }}>
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeDragStop={handleNodeDragStop}
-            onNodeClick={(_, node) => setSelectedNodeId(node.id)}
-            onPaneClick={() => setSelectedNodeId(null)}
-            fitView
-          >
-            <Controls />
-            <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-          </ReactFlow>
-          
-          {/* Add Node Button - Only show on agent tab when no node is selected */}
-          {activeTab === "agent" && !selectedNodeId && (
-            <div className="absolute bottom-6 left-6 z-10">
-              <Button
-                onClick={() => {
-                  const newNode = {
-                    label: "Nouvelle étape",
-                    type: "default",
-                    positionX: 250,
-                    positionY: nodes.length * 150 + 50,
-                  };
-                  createNodeMutation.mutate(newNode);
-                }}
-                disabled={createNodeMutation.isPending}
-                data-testid="button-add-node"
-              >
-                <Plus className="w-4 h-4" />
-                {createNodeMutation.isPending ? "Ajout..." : "Ajouter une étape"}
-              </Button>
-            </div>
-          )}
-        </div>
+        {/* Canvas Area - Only show when not on settings tabs */}
+        {!selectedNodeId && (activeTab === "voice" || activeTab === "data" || activeTab === "advanced" || activeTab === "analytics" || activeTab === "share" || activeTab === "variables") ? null : (
+          <div className="flex-1 relative bg-muted/5" style={{ width: '100%', height: '100%' }}>
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeDragStop={handleNodeDragStop}
+              onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+              onPaneClick={() => setSelectedNodeId(null)}
+              fitView
+            >
+              <Controls />
+              <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
+            </ReactFlow>
+            
+            {/* Add Node Button */}
+            {activeTab === "agent" && !selectedNodeId && (
+              <div className="absolute bottom-6 left-6 z-10">
+                <Button
+                  onClick={() => {
+                    const newNode = {
+                      label: "Nouvelle étape",
+                      type: "default",
+                      positionX: 250,
+                      positionY: nodes.length * 150 + 50,
+                    };
+                    createNodeMutation.mutate(newNode);
+                  }}
+                  disabled={createNodeMutation.isPending}
+                  data-testid="button-add-node"
+                >
+                  <Plus className="w-4 h-4" />
+                  {createNodeMutation.isPending ? "Ajout..." : "Ajouter une étape"}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Configuration Panel */}
-        <div className="w-96 border-l border-border bg-background overflow-y-auto relative z-20">
+        <div className={cn(
+          "border-l border-border bg-background overflow-y-auto",
+          !selectedNodeId && (activeTab === "voice" || activeTab === "data" || activeTab === "advanced" || activeTab === "analytics" || activeTab === "share" || activeTab === "variables") ? "flex-1" : "w-96"
+        )}>
           {selectedNodeId ? (
             <NodeConfigPanel
               agentId={agentId!}
