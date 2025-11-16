@@ -1,9 +1,10 @@
 import Stripe from "stripe";
 
-const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+// Use testing key in development/test, production key in production
+const stripeSecretKey = process.env.TESTING_STRIPE_SECRET_KEY || process.env.STRIPE_SECRET_KEY;
 
 if (!stripeSecretKey) {
-  throw new Error("Missing Stripe credentials: STRIPE_SECRET_KEY is required");
+  throw new Error("Missing Stripe credentials: STRIPE_SECRET_KEY or TESTING_STRIPE_SECRET_KEY is required");
 }
 
 const stripe = new Stripe(stripeSecretKey, {
