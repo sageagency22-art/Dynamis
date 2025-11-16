@@ -33,6 +33,7 @@ import "@xyflow/react/dist/style.css";
 import type { Agent, AgentNode } from "@shared/schema";
 import { NodeConfigPanel } from "@/components/NodeConfigPanel";
 import { VoiceCatalog } from "@/components/VoiceCatalog";
+import { cn } from "@/lib/utils";
 
 export default function AgentBuilder() {
   const { toast } = useToast();
