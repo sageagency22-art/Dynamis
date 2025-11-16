@@ -6,25 +6,70 @@ MGX Voice AI is a B2B SaaS platform for creating, configuring, and deploying AI 
 
 ## Recent Changes (November 16, 2025)
 
-### SaaS Architecture Pivot (Latest)
+### Voice Calling Backend Implementation (Latest)
+**Complete Voice Infrastructure**:
+- ✅ **Twilio Webhooks**: Inbound call handling with TwiML generation
+  - POST `/api/twilio/webhook/voice` - Receives incoming calls, generates TwiML responses
+  - POST `/api/twilio/webhook/status` - Call lifecycle tracking with billing automation
+  - Twilio CallSid tracking for reconciliation and updates
+  
+- ✅ **AI Service Clients** (all reading from centralized Replit Secrets):
+  - `deepgramClient.ts` - Speech-to-text transcription service
+  - `openaiClient.ts` - LLM processing with streaming support
+  - `elevenLabsClient.ts` - Text-to-speech voice synthesis
+  
+- ✅ **Automatic Billing System**:
+  - Call cost calculation based on duration (€0.15/min base rate)
+  - Automatic balance deduction when calls complete
+  - Usage events table tracks all consumption (voice, LLM, transcription)
+  - 20% platform markup applied to all services
+  
+- ✅ **Database Enhancements**:
+  - Added `twilioCallSid` column to `calls` table for lifecycle tracking
+  - Added `usage_events` table for consumption logging
+  - Storage methods: `getCallByTwilioSid()`, `createUsageEvent()`, `deductBalance()`
+  
+**Current Call Flow**:
+1. Twilio receives inbound call → webhook to `/api/twilio/webhook/voice`
+2. Platform looks up phone number → finds assigned agent
+3. Creates call record with CallSid in database
+4. Returns TwiML with agent's welcome message
+5. When call ends → Twilio posts to `/api/twilio/webhook/status`
+6. Platform calculates cost, creates usage event, deducts balance
+7. Call record updated with duration, cost, status
+
+**What's Working Now**:
+- ✅ Basic inbound calls with custom welcome messages
+- ✅ Call tracking and lifecycle management
+- ✅ Automatic billing and balance deduction
+- ✅ Usage analytics and history
+
+**What's Not Yet Built** (requires WebSocket implementation):
+- ⏳ Real-time audio streaming (STT ↔ LLM ↔ TTS pipeline)
+- ⏳ Interactive conversations with AI responses
+- ⏳ Voice agent node execution (flow logic)
+- ⏳ Live transcription and sentiment analysis
+
+### SaaS Architecture Pivot
 **Centralized API Key Management**:
 - Platform now uses **centralized API keys** stored in Replit Secrets
 - Clients don't manage their own API keys - platform provides all AI services
 - Usage-based billing: platform tracks consumption and bills clients
-- New `usage_events` table for tracking LLM, voice, and transcription usage
+- `usage_events` table tracks LLM, voice, and transcription usage
 
 **Required Setup** (Platform Owner):
-Add these secrets in Replit Secrets tool:
-- `OPENAI_API_KEY` - For GPT models (required for LLM services)
-- `ELEVENLABS_API_KEY` - For voice synthesis (required for voice services)
-- `DEEPGRAM_API_KEY` - For transcription (optional but recommended)
-- `ANTHROPIC_API_KEY` - For Claude models (optional)
-- `GOOGLE_API_KEY` - For Gemini models (optional)
-- `MISTRAL_API_KEY` - For Mistral models (optional)
-- `AZURE_API_KEY` - For Azure services (optional)
+All secrets configured in Replit Secrets:
+- ✅ `OPENAI_API_KEY` - For GPT models (LLM services)
+- ✅ `ELEVENLABS_API_KEY` - For voice synthesis (TTS)
+- ✅ `DEEPGRAM_API_KEY` - For transcription (STT)
+- ✅ `TWILIO_ACCOUNT_SID` - Twilio account identifier
+- ✅ `TWILIO_AUTH_TOKEN` - Twilio authentication
+- ⏳ `ANTHROPIC_API_KEY` - For Claude models (optional)
+- ⏳ `GOOGLE_API_KEY` - For Gemini models (optional)
+- ⏳ `MISTRAL_API_KEY` - For Mistral models (optional)
 
 **Client Experience**:
-- Simple account page showing balance/credits (no API configuration)
+- Simple account page showing balance/credits (no API configuration needed)
 - Automatic usage tracking and billing
 - Platform handles all external service integrations transparently
 
