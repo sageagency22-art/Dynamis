@@ -6,6 +6,28 @@ MGX Voice AI is a B2B SaaS platform for creating, configuring, and deploying AI 
 
 ## Recent Changes (November 16, 2025)
 
+### SaaS Architecture Pivot (Latest)
+**Centralized API Key Management**:
+- Platform now uses **centralized API keys** stored in Replit Secrets
+- Clients don't manage their own API keys - platform provides all AI services
+- Usage-based billing: platform tracks consumption and bills clients
+- New `usage_events` table for tracking LLM, voice, and transcription usage
+
+**Required Setup** (Platform Owner):
+Add these secrets in Replit Secrets tool:
+- `OPENAI_API_KEY` - For GPT models (required for LLM services)
+- `ELEVENLABS_API_KEY` - For voice synthesis (required for voice services)
+- `DEEPGRAM_API_KEY` - For transcription (optional but recommended)
+- `ANTHROPIC_API_KEY` - For Claude models (optional)
+- `GOOGLE_API_KEY` - For Gemini models (optional)
+- `MISTRAL_API_KEY` - For Mistral models (optional)
+- `AZURE_API_KEY` - For Azure services (optional)
+
+**Client Experience**:
+- Simple account page showing balance/credits (no API configuration)
+- Automatic usage tracking and billing
+- Platform handles all external service integrations transparently
+
 ### Agent Builder Improvements
 - **NodeConfigPanel Component**: Professional tabbed interface for node configuration
   - Modern design with 4 tabs: LLM, Tools, Variables, Knowledge
@@ -20,19 +42,11 @@ MGX Voice AI is a B2B SaaS platform for creating, configuring, and deploying AI 
   - GET `/api/models` endpoint returns all available models with pricing
   
 - **Voice Services**: ElevenLabs voice synthesis integration
-  - GET `/api/voices/elevenlabs` fetches available voices from API
+  - GET `/api/voices/elevenlabs` fetches available voices from platform API key
   - Voice provider metadata via `/api/voice-providers`
   
 - **Transcription Services**: Deepgram and other providers
   - GET `/api/transcription-providers` for available services
-
-### Security Enhancements
-- **API Key Management**: Secure storage and handling of provider API keys
-  - 7 API key fields in organizations table (OpenAI, Anthropic, ElevenLabs, Deepgram, Azure, Google, Mistral)
-  - GET `/api/organization/api-keys` returns masked keys only (shows last 4 chars)
-  - PATCH `/api/organization/api-keys` with Zod validation rejecting masked values
-  - Centralized `sanitizeOrganization()` utility prevents accidental key exposure
-  - GET `/api/organization` never returns API keys (stripped before response)
 
 ## User Preferences
 

@@ -48,14 +48,8 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   balance: real("balance").default(0).notNull(), // Credit balance in euros
   
-  // AI Provider API Keys (encrypted in production)
-  openaiApiKey: text("openai_api_key"),
-  anthropicApiKey: text("anthropic_api_key"),
-  elevenLabsApiKey: text("elevenlabs_api_key"),
-  deepgramApiKey: text("deepgram_api_key"),
-  azureApiKey: text("azure_api_key"),
-  googleApiKey: text("google_api_key"),
-  mistralApiKey: text("mistral_api_key"),
+  // API keys are now centralized via Replit Secrets (SaaS model)
+  // Clients don't manage their own keys - the platform provides all services
   
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

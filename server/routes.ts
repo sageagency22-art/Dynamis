@@ -27,30 +27,14 @@ import type { Organization } from "@shared/schema";
 // ============================================================================
 
 /**
- * Remove sensitive API keys from organization object before sending to client.
- * This prevents accidental exposure of secrets in any route that returns org data.
+ * Defensive security function to prevent accidental exposure of sensitive data.
+ * In the SaaS model, API keys are centralized and not stored per-organization,
+ * but this function remains as a safety layer for any future sensitive fields.
  */
-function sanitizeOrganization(org: Organization): Omit<Organization, 'openaiApiKey' | 'anthropicApiKey' | 'elevenLabsApiKey' | 'deepgramApiKey' | 'azureApiKey' | 'googleApiKey' | 'mistralApiKey'> {
-  const { 
-    openaiApiKey, 
-    anthropicApiKey, 
-    elevenLabsApiKey, 
-    deepgramApiKey, 
-    azureApiKey, 
-    googleApiKey, 
-    mistralApiKey, 
-    ...safeOrg 
-  } = org;
-  return safeOrg;
-}
-
-/**
- * Mask an API key for display (show only last 4 characters).
- */
-function maskApiKey(key: string | null): string | null {
-  if (!key) return null;
-  if (key.length <= 4) return "****";
-  return "****" + key.slice(-4);
+function sanitizeOrganization(org: Organization): Organization {
+  // Currently no sensitive fields to remove (API keys are centralized)
+  // This function serves as a defensive layer for future security needs
+  return org;
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
