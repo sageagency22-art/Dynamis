@@ -32,6 +32,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import type { Agent, AgentNode } from "@shared/schema";
 import { NodeConfigPanel } from "@/components/NodeConfigPanel";
+import { VoiceCatalog } from "@/components/VoiceCatalog";
 
 export default function AgentBuilder() {
   const { toast } = useToast();
@@ -380,24 +381,34 @@ export default function AgentBuilder() {
               </div>
             </TabsContent>
 
-            <TabsContent value="voice" className="p-4 space-y-4">
+            <TabsContent value="voice" className="p-4 space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="voice-provider">Provider vocal</Label>
                 <Select
-                  defaultValue={agent.voiceProvider || "elevenlabs"}
-                  onValueChange={(value) => updateAgentMutation.mutate({ voiceProvider: value })}
+                  value={agent.voiceProvider || "elevenlabs"}
+                  onValueChange={(value) => {
+                    updateAgentMutation.mutate({ voiceProvider: value, voiceId: undefined });
+                  }}
                 >
                   <SelectTrigger id="voice-provider" data-testid="select-voice-provider">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="elevenlabs">ElevenLabs</SelectItem>
-                    <SelectItem value="azure">Azure</SelectItem>
-                    <SelectItem value="cartesia">Cartesia</SelectItem>
+                    <SelectItem value="azure">Microsoft Azure</SelectItem>
                     <SelectItem value="openai">OpenAI</SelectItem>
-                    <SelectItem value="google">Google</SelectItem>
+                    <SelectItem value="google">Google Cloud</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Catalogue de voix</Label>
+                <VoiceCatalog
+                  provider={agent.voiceProvider || "elevenlabs"}
+                  selectedVoiceId={agent.voiceId || undefined}
+                  onSelectVoice={(voiceId) => updateAgentMutation.mutate({ voiceId })}
+                />
               </div>
 
               <div className="space-y-2">
