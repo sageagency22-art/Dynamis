@@ -215,10 +215,9 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
               <div
                 key={voice.id}
                 className={cn(
-                  "flex items-center gap-3 p-3 rounded-md border cursor-pointer transition-all hover-elevate",
+                  "flex items-center gap-3 p-3 rounded-md border transition-all hover-elevate",
                   isSelected && "ring-2 ring-primary bg-accent/50"
                 )}
-                onClick={() => onSelectVoice(voice.id)}
                 data-testid={`voice-card-${voice.id}`}
               >
                 {/* Icône de sélection */}
@@ -228,8 +227,11 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
                   )}
                 </div>
 
-                {/* Informations de la voix */}
-                <div className="flex-1 min-w-0">
+                {/* Informations de la voix - cliquable pour sélectionner */}
+                <div 
+                  className="flex-1 min-w-0 cursor-pointer" 
+                  onClick={() => onSelectVoice(voice.id)}
+                >
                   <div className="flex items-center gap-2 mb-1">
                     <h4 className="font-medium text-sm truncate">{voice.name}</h4>
                     {voice.popular && (
@@ -244,7 +246,7 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
                 </div>
 
                 {/* Badges compacts */}
-                <div className="flex items-center gap-1.5 flex-shrink-0">
+                <div className="flex items-center gap-2 flex-shrink-0">
                   <Badge variant="outline" className="text-xs px-2 py-0.5 flex items-center gap-1">
                     {voice.gender === 'male' ? (
                       <User className="h-3 w-3" />
@@ -258,31 +260,36 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
                   <Badge variant="outline" className="text-xs px-2 py-0.5">
                     {voice.age === 'young' ? 'Jeune' : voice.age === 'senior' ? 'Senior' : 'Adulte'}
                   </Badge>
-                  {voice.accent && (
-                    <Badge variant="outline" className="text-xs px-2 py-0.5">
-                      {voice.accent}
-                    </Badge>
-                  )}
                 </div>
 
-                {/* Bouton play */}
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="flex-shrink-0"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handlePlayPreview(voice);
-                  }}
-                  disabled={isPlaying}
-                  data-testid={`button-play-${voice.id}`}
-                >
-                  {isPlaying ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Play className="h-4 w-4" />
-                  )}
-                </Button>
+                {/* Bouton play - plus visible */}
+                {isPreviewSupported(voice.provider) ? (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="flex-shrink-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handlePlayPreview(voice);
+                    }}
+                    disabled={isPlaying}
+                    data-testid={`button-play-${voice.id}`}
+                    aria-label={isPlaying ? "Chargement de l'aperçu audio..." : "Écouter un aperçu de cette voix"}
+                  >
+                    {isPlaying ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Play className="h-4 w-4" />
+                    )}
+                  </Button>
+                ) : (
+                  <div 
+                    className="flex-shrink-0 w-9 h-9 flex items-center justify-center" 
+                    title={`Aperçu audio bientôt disponible pour ${voice.provider}`}
+                  >
+                    <Volume2 className="h-4 w-4 text-muted-foreground/30" />
+                  </div>
+                )}
               </div>
             );
           })}
