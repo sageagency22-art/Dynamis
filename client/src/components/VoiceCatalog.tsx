@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Check, Volume2, Play, Loader2, User, UserCircle, Users } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 interface Voice {
@@ -34,6 +35,7 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
   const [ageFilter, setAgeFilter] = useState<string>("all");
   const [languageFilter, setLanguageFilter] = useState<string>("all");
   const [playingVoice, setPlayingVoice] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const { data: voices, isLoading } = useQuery<Voice[]>({
     queryKey: [`/api/voices?provider=${provider}`],
@@ -71,6 +73,11 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
       if (!response.ok) {
         const error = await response.json().catch(() => ({ message: 'Failed to generate preview' }));
         console.error('Preview error:', error.message);
+        toast({
+          title: "Preview non disponible",
+          description: error.message || `Le preview pour ${voice.provider} n'est pas encore implémenté.`,
+          variant: "destructive",
+        });
         setPlayingVoice(null);
         return;
       }
@@ -93,8 +100,18 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
       await audio.play();
     } catch (error) {
       console.error('Failed to play preview:', error);
+      toast({
+        title: "Erreur de lecture",
+        description: "Impossible de lire le preview audio.",
+        variant: "destructive",
+      });
       setPlayingVoice(null);
     }
+  };
+
+  // Vérifier si le preview est supporté pour un provider
+  const isPreviewSupported = (provider: string) => {
+    return provider === 'elevenlabs' || provider === 'openai';
   };
 
   if (!provider) {
