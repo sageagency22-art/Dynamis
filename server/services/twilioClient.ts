@@ -27,7 +27,7 @@ export interface PurchasedNumber {
  */
 export async function searchAvailableNumbers(
   countryCode: string = "FR",
-  areaCode?: string,
+  areaCode?: number,
   contains?: string,
   limit: number = 10
 ): Promise<AvailableNumber[]> {

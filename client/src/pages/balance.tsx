@@ -42,15 +42,31 @@ export default function Balance() {
 
   const rechargeMutation = useMutation({
     mutationFn: async (amount: number) => {
-      return await apiRequest("POST", "/api/payments/recharge", { amount });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/organization"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/payments"] });
-      toast({
-        title: "Recharge effectuée",
-        description: "Votre solde a été rechargé avec succès.",
+      const response = await fetch("/api/payments/recharge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount }),
+        credentials: "include",
       });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Failed to create checkout session");
+      }
+
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      // Redirect to Stripe Checkout
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+      } else {
+        toast({
+          title: "Erreur",
+          description: "URL de paiement non reçue",
+          variant: "destructive",
+        });
+      }
     },
     onError: (error: Error) => {
       if (isUnauthorizedError(error)) {
@@ -65,8 +81,8 @@ export default function Balance() {
         return;
       }
       toast({
-        title: "Erreur",
-        description: "Impossible d'effectuer la recharge.",
+        title: "Erreur de paiement",
+        description: error.message || "Impossible de créer la session de paiement.",
         variant: "destructive",
       });
     },

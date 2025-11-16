@@ -15,6 +15,8 @@ import {
   insertDataCenterItemSchema,
   insertPaymentSchema,
 } from "@shared/schema";
+import { createCheckoutSession, constructWebhookEvent, getCheckoutSession } from "./services/stripeClient";
+import { searchAvailableNumbers, purchaseNumber } from "./services/twilioClient";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Setup Replit Auth
@@ -731,22 +733,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid amount" });
       }
 
-      // Create payment record
+      if (amount < 5) {
+        return res.status(400).json({ message: "Minimum recharge amount is 5€" });
+      }
+
+      // Get base URL for redirect URLs
+      const baseUrl = process.env.REPL_SLUG 
+        ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
+        : "http://localhost:5000";
+
+      // Create Stripe Checkout session
+      const session = await createCheckoutSession({
+        amount,
+        organizationId: user.organizationId,
+        successUrl: `${baseUrl}/balance?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${baseUrl}/balance?canceled=true`,
+      });
+
+      // Create pending payment record with session ID
       const payment = await storage.createPayment({
         organizationId: user.organizationId,
         amount,
         type: "recharge",
-        status: "completed",
+        status: "pending",
         description: `Recharge de ${amount} €`,
+        stripeSessionId: session.sessionId,
       });
 
-      // Update organization balance
-      await storage.updateOrganizationBalance(user.organizationId, amount);
-
-      res.status(201).json(payment);
-    } catch (error) {
+      // Return the checkout URL for frontend to redirect
+      res.status(201).json({
+        ...payment,
+        checkoutUrl: session.url,
+      });
+    } catch (error: any) {
       console.error("Recharge error:", error);
-      res.status(500).json({ message: "Failed to process recharge" });
+      res.status(500).json({ message: error.message || "Failed to process recharge" });
+    }
+  });
+
+  // Stripe webhook endpoint (no auth required, but signature verified)
+  app.post("/api/webhooks/stripe", async (req: any, res) => {
+    const signature = req.headers["stripe-signature"];
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+
+    if (!signature) {
+      return res.status(400).json({ message: "Missing stripe-signature header" });
+    }
+
+    if (!webhookSecret) {
+      console.error("STRIPE_WEBHOOK_SECRET not configured");
+      return res.status(500).json({ message: "Webhook secret not configured" });
+    }
+
+    try {
+      // Verify webhook signature
+      const event = constructWebhookEvent(
+        req.rawBody,
+        signature,
+        webhookSecret
+      );
+
+      // Handle checkout.session.completed event
+      if (event.type === "checkout.session.completed") {
+        const session = event.data.object as any;
+        const { organizationId, amount } = session.metadata;
+
+        if (!organizationId || !amount) {
+          console.error("Missing metadata in session:", session.id);
+          return res.status(400).json({ message: "Invalid session metadata" });
+        }
+
+        // Find the pending payment by session ID
+        const payments = await storage.getPayments(organizationId);
+        const payment = payments.find(p => p.stripeSessionId === session.id && p.status === "pending");
+
+        if (!payment) {
+          console.error("Payment not found for session:", session.id);
+          return res.status(404).json({ message: "Payment not found" });
+        }
+
+        // Update payment status to completed
+        await storage.updatePayment(payment.id, { status: "completed" });
+
+        // Credit organization balance
+        await storage.updateOrganizationBalance(organizationId, parseFloat(amount));
+
+        console.log(`Payment completed: ${payment.id}, amount: ${amount}€, org: ${organizationId}`);
+      }
+
+      res.json({ received: true });
+    } catch (error: any) {
+      console.error("Webhook error:", error);
+      res.status(400).json({ message: error.message || "Webhook processing failed" });
     }
   });
 

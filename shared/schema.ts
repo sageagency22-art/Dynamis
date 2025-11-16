@@ -240,6 +240,7 @@ export const payments = pgTable("payments", {
   status: varchar("status", { length: 20 }).default("completed"), // "completed" | "pending" | "failed"
   
   stripePaymentId: varchar("stripe_payment_id", { length: 100 }),
+  stripeSessionId: varchar("stripe_session_id", { length: 100 }),
   description: text("description"),
   
   createdAt: timestamp("created_at").defaultNow(),

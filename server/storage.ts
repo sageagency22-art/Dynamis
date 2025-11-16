@@ -100,6 +100,7 @@ export interface IStorage {
   // Payments
   getPayments(organizationId: string): Promise<Payment[]>;
   createPayment(payment: InsertPayment): Promise<Payment>;
+  updatePayment(id: string, data: Partial<Payment>): Promise<Payment>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -421,6 +422,15 @@ export class DatabaseStorage implements IStorage {
 
   async createPayment(paymentData: InsertPayment): Promise<Payment> {
     const [payment] = await db.insert(schema.payments).values(paymentData).returning();
+    return payment;
+  }
+
+  async updatePayment(id: string, data: Partial<Payment>): Promise<Payment> {
+    const [payment] = await db
+      .update(schema.payments)
+      .set(data)
+      .where(eq(schema.payments.id, id))
+      .returning();
     return payment;
   }
 }
