@@ -283,29 +283,31 @@ export default function AgentBuilder() {
             <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
           </ReactFlow>
           
-          {/* Add Node Button */}
-          <div className="absolute bottom-6 left-6">
-            <Button
-              onClick={() => {
-                const newNode = {
-                  label: "Nouvelle étape",
-                  type: "default",
-                  positionX: 250,
-                  positionY: nodes.length * 150 + 50,
-                };
-                createNodeMutation.mutate(newNode);
-              }}
-              disabled={createNodeMutation.isPending}
-              data-testid="button-add-node"
-            >
-              <Plus className="w-4 h-4" />
-              {createNodeMutation.isPending ? "Ajout..." : "Ajouter une étape"}
-            </Button>
-          </div>
+          {/* Add Node Button - Only show on agent tab when no node is selected */}
+          {activeTab === "agent" && !selectedNodeId && (
+            <div className="absolute bottom-6 left-6 z-10">
+              <Button
+                onClick={() => {
+                  const newNode = {
+                    label: "Nouvelle étape",
+                    type: "default",
+                    positionX: 250,
+                    positionY: nodes.length * 150 + 50,
+                  };
+                  createNodeMutation.mutate(newNode);
+                }}
+                disabled={createNodeMutation.isPending}
+                data-testid="button-add-node"
+              >
+                <Plus className="w-4 h-4" />
+                {createNodeMutation.isPending ? "Ajout..." : "Ajouter une étape"}
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Configuration Panel */}
-        <div className="w-96 border-l border-border bg-background overflow-y-auto">
+        <div className="w-96 border-l border-border bg-background overflow-y-auto relative z-20">
           {selectedNodeId ? (
             <NodeConfigPanel
               agentId={agentId!}

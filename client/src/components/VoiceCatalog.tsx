@@ -40,7 +40,16 @@ export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: Voice
   const { toast } = useToast();
 
   const { data: voices, isLoading } = useQuery<Voice[]>({
-    queryKey: ['/api/voices', { provider }],
+    queryKey: ['/api/voices', provider],
+    queryFn: async () => {
+      const response = await fetch(`/api/voices?provider=${provider}`, {
+        credentials: 'include',
+      });
+      if (!response.ok) {
+        throw new Error('Failed to fetch voices');
+      }
+      return response.json();
+    },
     enabled: !!provider,
   });
 
