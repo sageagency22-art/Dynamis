@@ -49,7 +49,7 @@ export async function searchAvailableNumbers(
     }));
   } catch (error: any) {
     console.error("Twilio search error:", error.message);
-    throw new Error(`Failed to search available numbers: ${error.message}`);
+    throw error;
   }
 }
 
@@ -76,8 +76,8 @@ export async function purchaseNumber(
       friendlyName: number.friendlyName,
     };
   } catch (error: any) {
-    console.error("Twilio purchase error:", error.message);
-    throw new Error(`Failed to purchase number: ${error.message}`);
+    console.error("Twilio purchase error:", error.message, error.code);
+    throw error;
   }
 }
 
@@ -98,7 +98,7 @@ export async function configureNumberVoiceWebhook(
     });
   } catch (error: any) {
     console.error("Twilio webhook config error:", error.message);
-    throw new Error(`Failed to configure webhook: ${error.message}`);
+    throw error;
   }
 }
 
@@ -110,7 +110,7 @@ export async function deleteNumber(numberSid: string): Promise<void> {
     await twilioClient.incomingPhoneNumbers(numberSid).remove();
   } catch (error: any) {
     console.error("Twilio delete error:", error.message);
-    throw new Error(`Failed to delete number: ${error.message}`);
+    throw error;
   }
 }
 

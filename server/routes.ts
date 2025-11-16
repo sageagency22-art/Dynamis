@@ -365,6 +365,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(numbers);
   });
 
+  app.get("/api/numbers/available", isAuthenticated, async (req: any, res) => {
+    try {
+      const countryCode = (req.query.countryCode as string) || "FR";
+      const areaCode = req.query.areaCode ? parseInt(req.query.areaCode as string) : undefined;
+      const contains = req.query.contains as string | undefined;
+      const limit = parseInt(req.query.limit as string) || 10;
+
+      const availableNumbers = await searchAvailableNumbers(countryCode, areaCode, contains, limit);
+      res.json(availableNumbers);
+    } catch (error: any) {
+      console.error("Error searching available numbers:", error);
+      
+      // Handle Twilio-specific errors
+      if (error.code || error.status) {
+        return res.status(400).json({ 
+          message: "Failed to search available numbers from Twilio", 
+          error: error.message,
+          code: error.code,
+          details: error.moreInfo || null
+        });
+      }
+      
+      res.status(500).json({ 
+        message: "Failed to search available numbers", 
+        error: error.message 
+      });
+    }
+  });
+
   app.post("/api/numbers", isAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
@@ -382,20 +411,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
 
     try {
-      // Generate a random French phone number for demo
-      const randomPhone = `+33 6 ${Math.floor(10000000 + Math.random() * 90000000)}`;
+      // Require phoneNumber in request body to purchase from Twilio
+      if (!req.body.phoneNumber) {
+        return res.status(400).json({ 
+          message: "Phone number is required. Use GET /api/numbers/available to find available numbers." 
+        });
+      }
+
+      // Purchase the number from Twilio
+      const purchasedNumber = await purchaseNumber(req.body.phoneNumber);
       
       const data = insertNumberSchema.parse({
         ...req.body,
         organizationId: user.organizationId,
-        phoneNumber: randomPhone,
+        phoneNumber: purchasedNumber.phoneNumber,
+        friendlyName: purchasedNumber.friendlyName,
       });
       const number = await storage.createNumber(data);
       res.status(201).json(number);
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: "Validation error", errors: error.errors });
       }
+      
+      // Handle Twilio purchase errors
+      if (error.code || error.status) {
+        return res.status(400).json({ 
+          message: "Failed to purchase phone number from Twilio", 
+          error: error.message,
+          details: error.moreInfo || null
+        });
+      }
+      
+      console.error("Error purchasing number:", error);
       throw error;
     }
   });
