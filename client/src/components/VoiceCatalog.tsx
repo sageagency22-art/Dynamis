@@ -28,7 +28,7 @@ interface VoiceCatalogProps {
 
 export function VoiceCatalog({ provider, selectedVoiceId, onSelectVoice }: VoiceCatalogProps) {
   const { data: voices, isLoading } = useQuery<Voice[]>({
-    queryKey: ["/api/voices", provider ? { provider } : {}],
+    queryKey: [`/api/voices?provider=${provider}`],
     enabled: !!provider,
   });
 
