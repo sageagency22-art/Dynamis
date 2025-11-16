@@ -43,12 +43,27 @@ MGX Voice AI is a B2B SaaS platform for creating, configuring, and deploying AI 
 - ✅ Call tracking and lifecycle management
 - ✅ Automatic billing and balance deduction
 - ✅ Usage analytics and history
+- ✅ **WebSocket server for real-time audio streaming**
+- ✅ **STT ↔ LLM ↔ TTS pipeline** (Deepgram → OpenAI → ElevenLabs)
+- ✅ **Interactive AI conversations** with turn detection
+- ✅ **Voice agent node execution** (LLM, condition, action nodes)
+- ✅ **Live transcription** with audio buffering and silence detection
 
-**What's Not Yet Built** (requires WebSocket implementation):
-- ⏳ Real-time audio streaming (STT ↔ LLM ↔ TTS pipeline)
-- ⏳ Interactive conversations with AI responses
-- ⏳ Voice agent node execution (flow logic)
-- ⏳ Live transcription and sentiment analysis
+**System Architecture**:
+1. **Twilio → WebSocket**: Media streams sent to `/media-stream` endpoint
+2. **Audio Buffering**: Accumulates audio chunks until 800ms silence detected
+3. **Transcription**: Deepgram transcribes buffered audio when turn ends
+4. **Node Execution**: Runs agent flow nodes (LLM/condition/action)
+5. **LLM Response**: OpenAI generates intelligent response
+6. **Voice Synthesis**: ElevenLabs converts text to audio
+7. **Audio Playback**: Streams audio back to caller via WebSocket
+
+**Limitations & TODOs**:
+- ⚠️ Mulaw → PCM audio conversion needed (Twilio sends mulaw, Deepgram expects PCM/WAV)
+- ⏳ Twilio signature validation for webhook security
+- ⏳ Advanced node connections (currently sequential)
+- ⏳ Real-time transcription display in UI
+- ⏳ Sentiment analysis during calls
 
 ### SaaS Architecture Pivot
 **Centralized API Key Management**:

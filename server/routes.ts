@@ -1016,15 +1016,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`Call record created: ${call.id}`);
 
-      // Generate TwiML response with welcome message
-      const welcomeMessage = agent.welcomeMessage || "Bonjour, comment puis-je vous aider?";
-      
+      // Build WebSocket URL for media streaming
+      const protocol = process.env.NODE_ENV === 'development' ? 'ws' : 'wss';
+      const host = process.env.REPL_SLUG 
+        ? `${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
+        : req.get('host');
+      const wsUrl = `${protocol}://${host}/media-stream?callSid=${CallSid}`;
+
+      // Generate TwiML response with media streaming
       res.type("text/xml").send(
         `<?xml version="1.0" encoding="UTF-8"?>
         <Response>
-          <Say voice="Polly.Lea" language="fr-FR">${welcomeMessage}</Say>
-          <Pause length="30"/>
-          <Hangup/>
+          <Connect>
+            <Stream url="${wsUrl}">
+              <Parameter name="agentId" value="${agent.id}" />
+              <Parameter name="callId" value="${call.id}" />
+            </Stream>
+          </Connect>
         </Response>`
       );
     } catch (error) {

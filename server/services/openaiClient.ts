@@ -147,3 +147,10 @@ export class OpenAIClient {
 export function createOpenAIClient(apiKey: string): OpenAIClient {
   return new OpenAIClient(apiKey);
 }
+
+// Singleton instance using platform API key
+const apiKey = process.env.OPENAI_API_KEY;
+if (!apiKey) {
+  console.warn('OPENAI_API_KEY not configured - LLM will not work');
+}
+export const openaiClient = new OpenAIClient(apiKey || '');

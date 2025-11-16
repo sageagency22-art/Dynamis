@@ -82,3 +82,10 @@ export class DeepgramClient {
 export function createDeepgramClient(apiKey: string): DeepgramClient {
   return new DeepgramClient(apiKey);
 }
+
+// Singleton instance using platform API key
+const apiKey = process.env.DEEPGRAM_API_KEY;
+if (!apiKey) {
+  console.warn('DEEPGRAM_API_KEY not configured - STT will not work');
+}
+export const deepgramClient = new DeepgramClient(apiKey || '');

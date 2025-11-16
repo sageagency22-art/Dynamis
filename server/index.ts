@@ -1,6 +1,7 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import { setupWebSocket } from "./websocket";
 
 const app = express();
 
@@ -65,6 +66,9 @@ app.use((req, res, next) => {
   } else {
     serveStatic(app);
   }
+
+  // Setup WebSocket server for Twilio Media Streams
+  setupWebSocket(server);
 
   // ALWAYS serve the app on the port specified in the environment variable PORT
   // Other ports are firewalled. Default to 5000 if not specified.

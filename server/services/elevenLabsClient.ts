@@ -134,3 +134,10 @@ export class ElevenLabsClient {
 export function createElevenLabsClient(apiKey: string): ElevenLabsClient {
   return new ElevenLabsClient(apiKey);
 }
+
+// Singleton instance using platform API key
+const apiKey = process.env.ELEVENLABS_API_KEY;
+if (!apiKey) {
+  console.warn('ELEVENLABS_API_KEY not configured - TTS will not work');
+}
+export const elevenLabsClient = new ElevenLabsClient(apiKey || '');
