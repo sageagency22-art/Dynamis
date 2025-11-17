@@ -233,6 +233,10 @@ export class IntegrationOrchestrator {
       throw new Error(`${provider.oauthConfig.clientIdEnvVar} not configured`);
     }
 
+    console.log("🔍 DEBUG - Building OAuth URL:");
+    console.log("  Provider:", provider.name);
+    console.log("  Redirect URI:", redirectUri);
+
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
@@ -251,7 +255,10 @@ export class IntegrationOrchestrator {
       params.append("owner", "user");
     }
 
-    return `${provider.oauthConfig.authorizationUrl}?${params.toString()}`;
+    const authUrl = `${provider.oauthConfig.authorizationUrl}?${params.toString()}`;
+    console.log("  Full Auth URL:", authUrl);
+
+    return authUrl;
   }
 
   private static async exchangeCodeForTokens(
