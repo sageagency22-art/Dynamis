@@ -23,22 +23,31 @@ export class IntegrationOrchestrator {
 
   /**
    * Initiate connection for a provider
-   * Returns OAuth authorization URL
+   * Returns OAuth authorization URL or Replit Connector setup instructions
    */
   static async initiateConnection(
     organizationId: string,
     providerId: string,
     redirectUri: string
-  ): Promise<{
-    type: "oauth";
-    authUrl: string;
-    state: string;
-  }> {
+  ): Promise<
+    | { type: "oauth"; authUrl: string; state: string }
+    | { type: "replit"; message: string; connectorId: string }
+  > {
     const provider = getIntegrationProvider(providerId);
     if (!provider) {
       throw new Error(`Provider ${providerId} not found`);
     }
 
+    // Handle Replit Connectors
+    if (provider.connectorType === "replit") {
+      return {
+        type: "replit",
+        message: "This integration uses Replit Connector and must be set up through the Replit UI",
+        connectorId: provider.connectorId || "",
+      };
+    }
+
+    // Handle manual OAuth
     if (!provider.oauthConfig) {
       throw new Error(`OAuth config not found for ${providerId}`);
     }
