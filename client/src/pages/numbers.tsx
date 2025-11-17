@@ -11,16 +11,29 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { Phone, Plus, Calendar, Unlock, ShoppingCart, Euro, CheckCircle2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Phone, Plus, Calendar, Unlock, ShoppingCart, Euro, CheckCircle2, PhoneForwarded, Copy } from "lucide-react";
 import type { Number as PhoneNumber, Agent, Organization } from "@shared/schema";
 
 export default function Numbers() {
   const { toast } = useToast();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const [selectedNumber, setSelectedNumber] = useState<PhoneNumber | null>(null);
   const [showRentDialog, setShowRentDialog] = useState(false);
+  const [showSipTrunkDialog, setShowSipTrunkDialog] = useState(false);
   const [selectedPoolNumber, setSelectedPoolNumber] = useState<PhoneNumber | null>(null);
   const [durationMonths, setDurationMonths] = useState<number>(1);
   const [selectedAgentId, setSelectedAgentId] = useState<string>("none");
+  const [forwardEnabled, setForwardEnabled] = useState(false);
+  const [forwardNumber, setForwardNumber] = useState("");
+
+  // SIP trunk form
+  const [sipPhoneNumber, setSipPhoneNumber] = useState("");
+  const [sipFriendlyName, setSipFriendlyName] = useState("");
+  const [sipTerminationUri, setSipTerminationUri] = useState("");
+  const [sipUsername, setSipUsername] = useState("");
+  const [sipPassword, setSipPassword] = useState("");
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -52,36 +65,12 @@ export default function Numbers() {
     queryKey: ["/api/organization"],
   });
 
-  const createNumberMutation = useMutation({
-    mutationFn: async () => {
-      return await apiRequest("POST", "/api/numbers", {});
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/numbers"] });
-      toast({
-        title: "Numéro créé",
-        description: "Un nouveau numéro a été généré.",
-      });
-    },
-    onError: (error: Error) => {
-      if (isUnauthorizedError(error)) {
-        toast({
-          title: "Non autorisé",
-          description: "Reconnexion en cours...",
-          variant: "destructive",
-        });
-        setTimeout(() => {
-          window.location.href = "/api/login";
-        }, 500);
-        return;
-      }
-      toast({
-        title: "Erreur",
-        description: "Impossible de créer le numéro.",
-        variant: "destructive",
-      });
-    },
-  });
+  useEffect(() => {
+    if (selectedNumber) {
+      setForwardEnabled(!!selectedNumber.forwardToNumber);
+      setForwardNumber(selectedNumber.forwardToNumber || "");
+    }
+  }, [selectedNumber]);
 
   const updateNumberMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<PhoneNumber> }) => {
@@ -121,6 +110,7 @@ export default function Numbers() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/numbers"] });
       queryClient.invalidateQueries({ queryKey: ["/api/numbers/pool"] });
+      setSelectedNumber(null);
       toast({
         title: "Numéro libéré",
         description: "Le numéro a été retourné au pool.",
@@ -200,41 +190,65 @@ export default function Numbers() {
     });
   };
 
+  const handleUpdateNumber = (field: string, value: any) => {
+    if (!selectedNumber) return;
+    updateNumberMutation.mutate({
+      id: selectedNumber.id,
+      data: { [field]: value },
+    });
+  };
+
+  const handleToggleForward = (enabled: boolean) => {
+    setForwardEnabled(enabled);
+    if (!enabled && selectedNumber) {
+      handleUpdateNumber("forwardToNumber", null);
+    }
+  };
+
+  const handleForwardNumberBlur = () => {
+    if (!selectedNumber || !forwardEnabled) return;
+    if (forwardNumber && forwardNumber.trim()) {
+      handleUpdateNumber("forwardToNumber", forwardNumber.trim());
+    } else {
+      handleUpdateNumber("forwardToNumber", null);
+      setForwardEnabled(false);
+    }
+  };
+
+  const handleCopyNumber = (phoneNumber: string) => {
+    navigator.clipboard.writeText(phoneNumber);
+    toast({
+      title: "Copié",
+      description: "Le numéro a été copié dans le presse-papier.",
+    });
+  };
+
+  const handleCreateSipTrunk = () => {
+    toast({
+      title: "Fonctionnalité SIP trunk",
+      description: "L'intégration SIP trunk sera disponible prochainement.",
+    });
+    setShowSipTrunkDialog(false);
+  };
+
   const availablePoolNumbers = poolNumbers?.filter(n => n.status === "available") || [];
   const totalCost = selectedPoolNumber ? (selectedPoolNumber.rentalPricePerMonth || 2) * durationMonths : 0;
 
   if (authLoading || !isAuthenticated) {
     return (
-      <div className="p-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="flex items-center justify-between mb-8">
-            <div>
-              <Skeleton className="h-9 w-64 mb-2" />
-              <Skeleton className="h-4 w-96" />
-            </div>
-            <Skeleton className="h-9 w-40" />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[...Array(6)].map((_, i) => (
-              <Card key={i}>
-                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-3">
-                  <div className="flex items-center gap-3">
-                    <Skeleton className="h-10 w-10 rounded" />
-                    <div className="space-y-2">
-                      <Skeleton className="h-5 w-32" />
-                      <Skeleton className="h-3 w-20" />
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="space-y-2">
-                    <Skeleton className="h-3 w-20" />
-                    <Skeleton className="h-10 w-full" />
-                  </div>
-                  <Skeleton className="h-9 w-full" />
-                </CardContent>
-              </Card>
+      <div className="flex flex-col h-full">
+        <div className="border-b border-border p-4">
+          <Skeleton className="h-7 w-32" />
+        </div>
+        <div className="flex flex-1 overflow-hidden">
+          <div className="w-80 border-r border-border p-4">
+            <Skeleton className="h-9 w-full mb-4" />
+            {[...Array(3)].map((_, i) => (
+              <Skeleton key={i} className="h-16 w-full mb-2" />
             ))}
+          </div>
+          <div className="flex-1 p-6">
+            <Skeleton className="h-64 w-full" />
           </div>
         </div>
       </div>
@@ -242,177 +256,284 @@ export default function Numbers() {
   }
 
   return (
-    <div className="p-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
-          <div>
-            <h1 className="text-3xl font-semibold">Numéros de téléphone</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Gérez vos numéros Twilio et assignez-les à des agents
-            </p>
-            {organization && (
-              <Badge variant="outline" className="mt-3">
-                Solde: €{organization.balance.toFixed(2)}
-              </Badge>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Button
-              onClick={handleOpenRentDialog}
-              variant="default"
-              data-testid="button-rent-number"
-            >
-              <ShoppingCart className="w-4 h-4" />
-              Louer un numéro
-            </Button>
-            <Button
-              onClick={() => createNumberMutation.mutate()}
-              disabled={createNumberMutation.isPending}
-              variant="outline"
-              data-testid="button-add-number"
-            >
-              <Plus className="w-4 h-4" />
-              {createNumberMutation.isPending ? "Création..." : "Ajouter un numéro"}
-            </Button>
-          </div>
+    <div className="flex flex-col h-full">
+      {/* Top Bar */}
+      <div className="border-b border-border p-4 flex items-center justify-between flex-wrap gap-4">
+        <h1 className="text-2xl font-semibold" data-testid="title-numbers">Numéros</h1>
+        <div className="flex gap-2">
+          <Button
+            onClick={() => setShowSipTrunkDialog(true)}
+            variant="outline"
+            data-testid="button-sip-trunk"
+          >
+            <Plus className="w-4 h-4" />
+            SIP trunk
+          </Button>
+          <Button
+            onClick={handleOpenRentDialog}
+            variant="default"
+            data-testid="button-buy-number"
+          >
+            <ShoppingCart className="w-4 h-4" />
+            Acheter un numéro
+          </Button>
+        </div>
+      </div>
+
+      {/* Main Content: 2 Columns */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Left Column: Number List */}
+        <div className="w-80 border-r border-border overflow-y-auto">
+          {numbersLoading ? (
+            <div className="p-4 space-y-2">
+              {[...Array(4)].map((_, i) => (
+                <Skeleton key={i} className="h-16 w-full" />
+              ))}
+            </div>
+          ) : numbers && numbers.length > 0 ? (
+            <div className="p-2">
+              {numbers.map((number) => (
+                <button
+                  key={number.id}
+                  onClick={() => setSelectedNumber(number)}
+                  className={`w-full text-left p-3 rounded-lg mb-1 transition-colors hover-elevate ${
+                    selectedNumber?.id === number.id
+                      ? "bg-accent"
+                      : "bg-transparent"
+                  }`}
+                  data-testid={`number-item-${number.id}`}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <Phone className="w-4 h-4 text-muted-foreground" />
+                    <span className="font-mono text-sm font-medium truncate">{number.phoneNumber}</span>
+                  </div>
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <Badge variant={number.agentId ? "default" : "secondary"} className="text-xs">
+                      {number.agentId ? "Assigné" : "Non assigné"}
+                    </Badge>
+                    {number.forwardToNumber && (
+                      <Badge variant="outline" className="text-xs">
+                        <PhoneForwarded className="w-3 h-3" />
+                      </Badge>
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="p-6 text-center">
+              <div className="flex items-center justify-center w-16 h-16 rounded-full bg-muted mx-auto mb-4">
+                <Phone className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <h3 className="text-sm font-semibold mb-2">Aucun numéro</h3>
+              <p className="text-xs text-muted-foreground mb-4">
+                Achetez votre premier numéro pour commencer
+              </p>
+              <Button
+                onClick={handleOpenRentDialog}
+                size="sm"
+                data-testid="button-buy-first-number"
+              >
+                <ShoppingCart className="w-3 h-3" />
+                Acheter un numéro
+              </Button>
+            </div>
+          )}
         </div>
 
-        {numbersLoading ? (
-          <div className="space-y-4">
-            {[...Array(3)].map((_, i) => (
-              <Skeleton key={i} className="h-32 w-full" />
-            ))}
-          </div>
-        ) : numbers && numbers.length > 0 ? (
-          <div className="space-y-4">
-            {numbers.map((number) => (
-              <Card key={number.id} data-testid={`number-card-${number.id}`}>
-                <CardHeader>
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <CardTitle className="text-xl font-mono">{number.phoneNumber}</CardTitle>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {number.isPoolNumber && (
-                        <Badge variant="outline">
-                          {number.status === "rented" ? "Loué" : "Pool"}
-                        </Badge>
-                      )}
-                      <Badge variant={number.agentId ? "default" : "secondary"}>
-                        {number.agentId ? "Assigné" : "Non assigné"}
-                      </Badge>
-                    </div>
-                  </div>
-                  {number.isPoolNumber && number.rentedUntil && (
-                    <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
-                      <Calendar className="w-4 h-4" />
-                      <span>
-                        Loué jusqu'au {new Date(number.rentedUntil).toLocaleDateString()}
-                      </span>
-                    </div>
+        {/* Right Column: Number Details */}
+        <div className="flex-1 overflow-y-auto">
+          {selectedNumber ? (
+            <div className="p-6 max-w-3xl mx-auto">
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-2">
+                  <h2 className="text-2xl font-mono font-semibold" data-testid="selected-number-title">
+                    {selectedNumber.phoneNumber}
+                  </h2>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handleCopyNumber(selectedNumber.phoneNumber)}
+                    data-testid="button-copy-number"
+                  >
+                    <Copy className="w-4 h-4" />
+                  </Button>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectedNumber.isPoolNumber && (
+                    <Badge variant="outline">
+                      {selectedNumber.status === "rented" ? "Loué" : "Pool"}
+                    </Badge>
                   )}
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium">Mode</label>
-                      <Select
-                        defaultValue={number.mode || "inbound"}
-                        onValueChange={(value) =>
-                          updateNumberMutation.mutate({ id: number.id, data: { mode: value as any } })
-                        }
-                      >
-                        <SelectTrigger data-testid={`select-mode-${number.id}`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="inbound">Entrant</SelectItem>
-                          <SelectItem value="outbound">Sortant</SelectItem>
-                          <SelectItem value="both">Les deux</SelectItem>
-                        </SelectContent>
-                      </Select>
+                  <Badge variant={selectedNumber.agentId ? "default" : "secondary"}>
+                    {selectedNumber.agentId ? "Assigné" : "Non assigné"}
+                  </Badge>
+                  {selectedNumber.isPoolNumber && selectedNumber.rentedUntil && (
+                    <Badge variant="outline">
+                      <Calendar className="w-3 h-3" />
+                      Jusqu'au {new Date(selectedNumber.rentedUntil).toLocaleDateString()}
+                    </Badge>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-6">
+                {/* Mode */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Mode d'utilisation</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <Select
+                      value={selectedNumber.mode || "inbound"}
+                      onValueChange={(value) => handleUpdateNumber("mode", value)}
+                    >
+                      <SelectTrigger data-testid="select-mode">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="inbound">Appels entrants uniquement</SelectItem>
+                        <SelectItem value="outbound">Appels sortants uniquement</SelectItem>
+                        <SelectItem value="both">Appels entrants et sortants</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </CardContent>
+                </Card>
+
+                {/* Agent Assignment */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Agent assigné</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <Select
+                      value={selectedNumber.agentId || "none"}
+                      onValueChange={(value) =>
+                        handleUpdateNumber("agentId", value === "none" ? null : value)
+                      }
+                    >
+                      <SelectTrigger data-testid="select-agent">
+                        <SelectValue placeholder="Sélectionner un agent" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Aucun agent</SelectItem>
+                        {agents?.map((agent) => (
+                          <SelectItem key={agent.id} value={agent.id}>
+                            {agent.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </CardContent>
+                </Card>
+
+                {/* Call Forwarding */}
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <PhoneForwarded className="w-4 h-4" />
+                      Redirection d'appel
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1">
+                        <Label className="text-sm font-medium">Activer la redirection</Label>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Redirigez automatiquement les appels vers un autre numéro
+                        </p>
+                      </div>
+                      <Switch
+                        checked={forwardEnabled}
+                        onCheckedChange={handleToggleForward}
+                        data-testid="switch-forward-enabled"
+                      />
                     </div>
 
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium">Agent assigné</label>
-                      <Select
-                        value={number.agentId || "none"}
-                        onValueChange={(value) =>
-                          updateNumberMutation.mutate({
-                            id: number.id,
-                            data: { agentId: value === "none" ? null : value },
-                          })
-                        }
-                      >
-                        <SelectTrigger data-testid={`select-agent-${number.id}`}>
-                          <SelectValue placeholder="Sélectionner un agent" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">Aucun agent</SelectItem>
-                          {agents?.map((agent) => (
-                            <SelectItem key={agent.id} value={agent.id}>
-                              {agent.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
+                    {forwardEnabled && (
+                      <div className="space-y-3 pt-2 border-t">
+                        <div className="space-y-2">
+                          <Label htmlFor="forward-number" className="text-sm">
+                            Numéro de destination
+                          </Label>
+                          <Input
+                            id="forward-number"
+                            type="tel"
+                            placeholder="+33 6 12 34 56 78"
+                            value={forwardNumber}
+                            onChange={(e) => setForwardNumber(e.target.value)}
+                            onBlur={handleForwardNumberBlur}
+                            data-testid="input-forward-number"
+                          />
+                          <p className="text-xs text-muted-foreground">
+                            L'agent peut transférer l'appel vers ce numéro en temps réel. Les modifications sont enregistrées automatiquement.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
-                  {number.isPoolNumber && 
-                   number.status === "rented" && 
-                   organization && 
-                   number.organizationId === organization.id && (
-                    <div className="pt-2 border-t">
+                {/* Release Button */}
+                {selectedNumber.isPoolNumber && 
+                 selectedNumber.status === "rented" && 
+                 organization && 
+                 selectedNumber.organizationId === organization.id && (
+                  <Card className="border-destructive/20">
+                    <CardHeader>
+                      <CardTitle className="text-base text-destructive">Zone de danger</CardTitle>
+                    </CardHeader>
+                    <CardContent>
                       <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => releaseNumberMutation.mutate(number.id)}
+                        variant="destructive"
+                        onClick={() => releaseNumberMutation.mutate(selectedNumber.id)}
                         disabled={releaseNumberMutation.isPending}
-                        data-testid={`button-release-${number.id}`}
+                        data-testid="button-release-number"
                       >
                         <Unlock className="w-4 h-4" />
                         Libérer le numéro
                       </Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-20">
-            <div className="flex items-center justify-center w-20 h-20 rounded-full bg-muted mx-auto mb-6">
-              <Phone className="w-10 h-10 text-muted-foreground" />
+                      <p className="text-xs text-muted-foreground mt-2">
+                        Le numéro sera retourné au pool et ne sera plus associé à votre compte
+                      </p>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
             </div>
-            <h3 className="text-xl font-semibold mb-2">Aucun numéro configuré</h3>
-            <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-              Louez ou ajoutez votre premier numéro Twilio pour commencer à recevoir des appels.
-            </p>
-            <div className="flex gap-2 justify-center">
-              <Button
-                onClick={handleOpenRentDialog}
-                data-testid="button-rent-first-number"
-              >
-                <ShoppingCart className="w-4 h-4" />
-                Louer un numéro
-              </Button>
-              <Button
-                onClick={() => createNumberMutation.mutate()}
-                disabled={createNumberMutation.isPending}
-                variant="outline"
-                data-testid="button-add-first-number"
-              >
-                <Plus className="w-4 h-4" />
-                Ajouter mon premier numéro
-              </Button>
+          ) : (
+            <div className="flex items-center justify-center h-full p-6">
+              <div className="text-center max-w-md">
+                <div className="flex items-center justify-center w-20 h-20 rounded-full bg-muted mx-auto mb-6">
+                  <Phone className="w-10 h-10 text-muted-foreground" />
+                </div>
+                <h3 className="text-xl font-semibold mb-2">
+                  {numbers && numbers.length > 0
+                    ? "Sélectionnez un numéro"
+                    : "Aucun numéro configuré"}
+                </h3>
+                <p className="text-muted-foreground mb-6">
+                  {numbers && numbers.length > 0
+                    ? "Sélectionnez un numéro dans la liste pour voir ses détails"
+                    : "Achetez votre premier numéro pour commencer à recevoir et passer des appels"}
+                </p>
+                {(!numbers || numbers.length === 0) && (
+                  <Button onClick={handleOpenRentDialog} data-testid="button-buy-number-empty">
+                    <ShoppingCart className="w-4 h-4" />
+                    Acheter un numéro
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
+      {/* Rent Number Dialog */}
       <Dialog open={showRentDialog} onOpenChange={setShowRentDialog}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto" data-testid="dialog-rent-number">
           <DialogHeader>
-            <DialogTitle>Louer un numéro de téléphone</DialogTitle>
+            <DialogTitle>Acheter un numéro de téléphone</DialogTitle>
             <DialogDescription>
               Sélectionnez un numéro disponible dans notre pool. €2/mois par numéro.
             </DialogDescription>
@@ -501,7 +622,7 @@ export default function Numbers() {
               <div className="space-y-2">
                 <Label htmlFor="agent">Agent assigné (optionnel)</Label>
                 <Select value={selectedAgentId} onValueChange={setSelectedAgentId}>
-                  <SelectTrigger id="agent" data-testid="select-agent">
+                  <SelectTrigger id="agent" data-testid="select-agent-rent">
                     <SelectValue placeholder="Sélectionner un agent" />
                   </SelectTrigger>
                   <SelectContent>
@@ -563,9 +684,122 @@ export default function Numbers() {
                 disabled={rentNumberMutation.isPending || (organization && organization.balance < totalCost)}
                 data-testid="button-confirm-rent"
               >
-                {rentNumberMutation.isPending ? "Location en cours..." : "Confirmer la location"}
+                {rentNumberMutation.isPending ? "Achat en cours..." : "Confirmer l'achat"}
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* SIP Trunk Dialog */}
+      <Dialog open={showSipTrunkDialog} onOpenChange={setShowSipTrunkDialog}>
+        <DialogContent className="max-w-2xl" data-testid="dialog-sip-trunk">
+          <DialogHeader>
+            <DialogTitle>Connecter un SIP trunk</DialogTitle>
+            <DialogDescription>
+              Connectez votre numéro via SIP trunking. Faites des appels entrants et sortants.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-6 py-4">
+            <div className="rounded-lg bg-muted/50 p-3 text-sm">
+              <p className="font-mono text-xs break-all">
+                sip:sip.callrounded.com;transport=tcp
+              </p>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-2"
+                onClick={() => {
+                  navigator.clipboard.writeText("sip:sip.callrounded.com;transport=tcp");
+                  toast({ title: "Copié", description: "URI SIP copié" });
+                }}
+              >
+                <Copy className="w-3 h-3" />
+                Copier l'URI
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-6">
+              <div className="space-y-4">
+                <h3 className="font-semibold text-sm">Paramètres du numéro</h3>
+                <div className="space-y-2">
+                  <Label htmlFor="sip-phone">Numéro de téléphone</Label>
+                  <Input
+                    id="sip-phone"
+                    type="tel"
+                    placeholder="+33158273645"
+                    value={sipPhoneNumber}
+                    onChange={(e) => setSipPhoneNumber(e.target.value)}
+                    data-testid="input-sip-phone"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sip-friendly">Nom convivial</Label>
+                  <Input
+                    id="sip-friendly"
+                    placeholder="Mon numéro de téléphone"
+                    value={sipFriendlyName}
+                    onChange={(e) => setSipFriendlyName(e.target.value)}
+                    data-testid="input-sip-friendly"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <h3 className="font-semibold text-sm">Paramètres SIP trunk</h3>
+                <div className="space-y-2">
+                  <Label htmlFor="sip-uri">URI de terminaison</Label>
+                  <Input
+                    id="sip-uri"
+                    placeholder="sip.myprovider.com"
+                    value={sipTerminationUri}
+                    onChange={(e) => setSipTerminationUri(e.target.value)}
+                    data-testid="input-sip-uri"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sip-username">Nom d'utilisateur</Label>
+                  <Input
+                    id="sip-username"
+                    placeholder="sipuser123"
+                    value={sipUsername}
+                    onChange={(e) => setSipUsername(e.target.value)}
+                    data-testid="input-sip-username"
+                  />
+                  <p className="text-xs text-muted-foreground">Nom d'utilisateur SIP trunk optionnel.</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="sip-password">Mot de passe</Label>
+                  <Input
+                    id="sip-password"
+                    type="password"
+                    placeholder="••••••••••••"
+                    value={sipPassword}
+                    onChange={(e) => setSipPassword(e.target.value)}
+                    data-testid="input-sip-password"
+                  />
+                  <p className="text-xs text-muted-foreground">Mot de passe SIP trunk optionnel.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowSipTrunkDialog(false)}
+              data-testid="button-cancel-sip"
+            >
+              Annuler
+            </Button>
+            <Button
+              onClick={handleCreateSipTrunk}
+              disabled={!sipPhoneNumber || !sipFriendlyName || !sipTerminationUri}
+              data-testid="button-validate-sip"
+            >
+              Valider
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

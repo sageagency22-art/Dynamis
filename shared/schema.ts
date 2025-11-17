@@ -162,6 +162,9 @@ export const numbers = pgTable("numbers", {
   mode: varchar("mode", { length: 20 }).default("inbound"), // "inbound" | "outbound" | "both"
   twilioSid: varchar("twilio_sid", { length: 100 }),
   
+  // Call forwarding/redirection
+  forwardToNumber: varchar("forward_to_number", { length: 20 }), // Optional: redirect calls to this number
+  
   // Rental management
   status: varchar("status", { length: 20 }).default("available"), // "available" | "rented" | "custom"
   isPoolNumber: boolean("is_pool_number").default(false), // true = pre-bought pool number, false = custom number

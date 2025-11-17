@@ -7,6 +7,7 @@ import {
   User,
   Wallet,
   LogOut,
+  BarChart3,
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import {
@@ -15,6 +16,7 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -25,41 +27,61 @@ import { Badge } from "@/components/ui/badge";
 import { useQuery } from "@tanstack/react-query";
 import type { Organization } from "@shared/schema";
 
-const menuItems = [
+const menuSections = [
   {
-    title: "Dashboard",
-    url: "/",
-    icon: LayoutDashboard,
+    label: "CREATE",
+    items: [
+      {
+        title: "Agents",
+        url: "/agents",
+        icon: Bot,
+      },
+      {
+        title: "Intégrations",
+        url: "/integrations",
+        icon: Puzzle,
+      },
+    ],
   },
   {
-    title: "Agents",
-    url: "/agents",
-    icon: Bot,
+    label: "DEPLOY",
+    items: [
+      {
+        title: "Numéros",
+        url: "/numbers",
+        icon: Phone,
+      },
+    ],
   },
   {
-    title: "Numéros",
-    url: "/numbers",
-    icon: Phone,
+    label: "MONITOR",
+    items: [
+      {
+        title: "Dashboard",
+        url: "/",
+        icon: LayoutDashboard,
+      },
+      {
+        title: "Centre de données",
+        url: "/data-center",
+        icon: Database,
+      },
+    ],
   },
   {
-    title: "Intégrations",
-    url: "/integrations",
-    icon: Puzzle,
-  },
-  {
-    title: "Centre de données",
-    url: "/data-center",
-    icon: Database,
-  },
-  {
-    title: "Compte",
-    url: "/account",
-    icon: User,
-  },
-  {
-    title: "Balance",
-    url: "/balance",
-    icon: Wallet,
+    label: "ACCOUNT",
+    items: [
+      {
+        title: "Compte",
+        url: "/account",
+        icon: User,
+      },
+      {
+        title: "Balance",
+        url: "/balance",
+        icon: Wallet,
+      },
+    ],
   },
 ];
 
@@ -85,26 +107,31 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent className="p-2">
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {menuItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={location === item.url}
-                    data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
-                  >
-                    <Link href={item.url}>
-                      <item.icon className="w-4 h-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {menuSections.map((section) => (
+          <SidebarGroup key={section.label}>
+            <SidebarGroupLabel className="text-xs font-semibold text-muted-foreground px-2 mb-1">
+              {section.label}
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {section.items.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={location === item.url}
+                      data-testid={`nav-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
+                    >
+                      <Link href={item.url}>
+                        <item.icon className="w-4 h-4" />
+                        <span>{item.title}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
       <SidebarFooter className="p-4 border-t border-sidebar-border">

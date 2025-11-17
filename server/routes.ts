@@ -646,6 +646,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const updateSchema = z.object({
       agentId: z.string().nullable().optional(),
       mode: z.enum(['inbound', 'outbound', 'both']).optional(),
+      forwardToNumber: z.string().min(1).nullable().optional(),
     }).strict();
 
     try {
