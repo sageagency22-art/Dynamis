@@ -107,7 +107,8 @@ export class IntegrationOrchestrator {
     organizationId: string,
     providerId: string,
     code: string,
-    state: string
+    state: string,
+    redirectUri: string
   ): Promise<Integration> {
     const provider = getIntegrationProvider(providerId);
     if (!provider || !provider.oauthConfig) {
@@ -115,13 +116,12 @@ export class IntegrationOrchestrator {
     }
 
     // Verify state
-    const expectedState = this.generateState(organizationId, providerId);
-    if (state !== expectedState) {
-      throw new Error("Invalid state parameter");
+    if (!this.verifyState(state, organizationId, providerId)) {
+      throw new Error("Invalid state parameter - possible CSRF attack");
     }
 
     // Exchange code for tokens
-    const tokens = await this.exchangeCodeForTokens(provider, code);
+    const tokens = await this.exchangeCodeForTokens(provider, code, redirectUri);
 
     // Fetch user/workspace metadata from provider
     const metadata = await this.fetchProviderMetadata(provider, tokens.accessToken);
@@ -183,8 +183,36 @@ export class IntegrationOrchestrator {
   // ============================================================================
 
   private static generateState(organizationId: string, providerId: string): string {
-    const data = `${organizationId}:${providerId}:${Date.now()}`;
-    return Buffer.from(data).toString("base64");
+    const crypto = require("crypto");
+    const data = `${organizationId}:${providerId}`;
+    const secret = process.env.SESSION_SECRET || "default-secret-change-in-production";
+    const hmac = crypto.createHmac("sha256", secret);
+    hmac.update(data);
+    const signature = hmac.digest("hex");
+    return Buffer.from(`${data}:${signature}`).toString("base64");
+  }
+
+  private static verifyState(state: string, organizationId: string, providerId: string): boolean {
+    try {
+      const decoded = Buffer.from(state, "base64").toString("utf-8");
+      const parts = decoded.split(":");
+      if (parts.length !== 3) return false;
+
+      const [stateOrg, stateProv, signature] = parts;
+      if (stateOrg !== organizationId || stateProv !== providerId) return false;
+
+      // Verify HMAC signature
+      const crypto = require("crypto");
+      const data = `${stateOrg}:${stateProv}`;
+      const secret = process.env.SESSION_SECRET || "default-secret-change-in-production";
+      const hmac = crypto.createHmac("sha256", secret);
+      hmac.update(data);
+      const expectedSignature = hmac.digest("hex");
+
+      return signature === expectedSignature;
+    } catch (error) {
+      return false;
+    }
   }
 
   private static buildAuthUrl(provider: IntegrationProvider, redirectUri: string, state: string): string {
@@ -220,7 +248,8 @@ export class IntegrationOrchestrator {
 
   private static async exchangeCodeForTokens(
     provider: IntegrationProvider,
-    code: string
+    code: string,
+    redirectUri?: string
   ): Promise<{
     accessToken: string;
     refreshToken?: string;
@@ -237,23 +266,59 @@ export class IntegrationOrchestrator {
       throw new Error("OAuth credentials not configured");
     }
 
-    const params = new URLSearchParams({
-      grant_type: "authorization_code",
-      code,
-      client_id: clientId,
-      client_secret: clientSecret,
-    });
+    let headers: Record<string, string> = {
+      "Content-Type": "application/x-www-form-urlencoded",
+    };
+
+    let body: string;
+
+    // Provider-specific token exchange
+    if (provider.provider === "notion") {
+      // Notion uses Basic Auth
+      const auth = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+      headers = {
+        "Authorization": `Basic ${auth}`,
+        "Content-Type": "application/json",
+      };
+      body = JSON.stringify({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+      });
+    } else if (provider.provider === "slack") {
+      // Slack requires client_id and client_secret as body params
+      const params = new URLSearchParams({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code,
+      });
+      if (redirectUri) {
+        params.append("redirect_uri", redirectUri);
+      }
+      body = params.toString();
+    } else {
+      // Standard OAuth flow (Google, HubSpot, Asana, etc.)
+      const params = new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+      });
+      if (redirectUri) {
+        params.append("redirect_uri", redirectUri);
+      }
+      body = params.toString();
+    }
 
     const response = await fetch(provider.oauthConfig.tokenUrl, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: params.toString(),
+      headers,
+      body,
     });
 
     if (!response.ok) {
-      throw new Error(`Token exchange failed: ${response.statusText}`);
+      const errorText = await response.text();
+      throw new Error(`Token exchange failed (${response.status}): ${errorText}`);
     }
 
     const data = await response.json();

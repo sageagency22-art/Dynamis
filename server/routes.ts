@@ -881,13 +881,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(400).json({ message: "Missing required parameters" });
     }
 
+    // Reconstruct redirect URI (must match the one used during authorization)
+    const protocol = req.headers["x-forwarded-proto"] || "http";
+    const host = req.headers["x-forwarded-host"] || req.headers.host;
+    const redirectUri = `${protocol}://${host}/integrations/callback`;
+
     try {
       const { IntegrationOrchestrator } = await import("./services/integrationOrchestrator");
       const integration = await IntegrationOrchestrator.handleOAuthCallback(
         user.organizationId,
         providerId,
         code,
-        state
+        state,
+        redirectUri
       );
       res.json(integration);
     } catch (error: any) {
