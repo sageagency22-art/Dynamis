@@ -54,11 +54,34 @@ The platform supports a hybrid approach to third-party integrations:
 - Action execution handled by `IntegrationActionBus` with type-specific routing
 - Currently supports: `createEvent`, `listEvents` (Google Calendar) with 8 more actions planned
 
+**Agent-Integration Linking System**:
+- Many-to-many relationship via `agentIntegrations` table allows multiple agents to share one organization's integration
+- Each agent can be linked to multiple integrations, and each integration can be linked to multiple agents
+- Backend API endpoints:
+  - `GET /api/integrations/:id/agents` - Get all agents linked to an integration
+  - `POST /api/integrations/:id/agents/:agentId` - Link an agent to an integration
+  - `DELETE /api/agent-integrations/:id` - Unlink an agent from an integration
+- Security: All endpoints validate organization ownership for both integrations and agents
+- Schema: `agentIntegrations` table with `id`, `agentId`, `integrationId`, `createdAt` columns
+
+**Phone Number Rental System**:
+- Database schema supports phone number pooling with rental status tracking
+- Numbers can be in three states: `available` (in pool), `rented` (assigned to organization), `in-use` (assigned to agent)
+- Rental pricing: €2/month per number (cost: €1.15/month, margin: €0.85/month) plus call charges
+- Backend endpoints with atomic transactions for balance deduction and status updates
+- Frontend pages:
+  - `/rent-number` - Browse and rent available numbers with Stripe payment integration UI
+  - `/numbers` - Manage rented numbers with expiration tracking and release functionality
+- Security: Organization ownership validation on all number operations, server-side balance checks
+
 **Recent Changes** (Nov 17, 2025):
 - Fixed critical routing bug: switched from provider-based to integration-type-based action execution
 - Successfully integrated Google Calendar via Replit Connector
 - Frontend now correctly identifies and displays Replit Connector status
 - Integration status checking fixed to match by `type` instead of `provider`
+- Implemented phone number rental system with database schema, backend routes, and frontend UI
+- Fixed security vulnerabilities: added organization ownership validation, atomic transactions, server-side balance checks
+- Created agent-integration linking infrastructure (schema, storage, backend endpoints)
 
 ## External Dependencies
 

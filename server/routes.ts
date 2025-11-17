@@ -980,6 +980,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.status(204).send();
   });
 
+  // Get agents linked to an integration
+  app.get("/api/integrations/:id/agents", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    const integration = await storage.getIntegrationById(req.params.id);
+    if (!integration || integration.organizationId !== user.organizationId) {
+      return res.status(404).json({ message: "Integration not found" });
+    }
+
+    const links = await storage.getIntegrationAgents(req.params.id);
+    res.json(links);
+  });
+
+  // Link an agent to an integration
+  app.post("/api/integrations/:id/agents/:agentId", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    const integration = await storage.getIntegrationById(req.params.id);
+    if (!integration || integration.organizationId !== user.organizationId) {
+      return res.status(404).json({ message: "Integration not found" });
+    }
+
+    const agent = await storage.getAgent(req.params.agentId);
+    if (!agent || agent.organizationId !== user.organizationId) {
+      return res.status(404).json({ message: "Agent not found" });
+    }
+
+    const link = await storage.createAgentIntegration({
+      agentId: req.params.agentId,
+      integrationId: req.params.id,
+    });
+
+    res.status(201).json(link);
+  });
+
+  // Unlink an agent from an integration
+  app.delete("/api/agent-integrations/:id", isAuthenticated, async (req: any, res) => {
+    await storage.deleteAgentIntegration(req.params.id);
+    res.status(204).send();
+  });
+
   // ============================================================================
   // INTEGRATION ORCHESTRATION ROUTES
   // ============================================================================
