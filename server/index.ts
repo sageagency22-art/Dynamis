@@ -71,12 +71,17 @@ app.use((req, res, next) => {
   // CRITICAL: Start listening BEFORE setupVite so Vite can detect the port
   // Otherwise Vite HMR gets 'wss://localhost:undefined'
   const port = parseInt(process.env.PORT || '5000', 10);
-  server.listen({
-    port,
-    host: "0.0.0.0",
-    reusePort: true,
-  }, () => {
-    log(`serving on port ${port}`);
+  
+  // Wait for server to start listening before setting up Vite
+  await new Promise<void>((resolve) => {
+    server.listen({
+      port,
+      host: "0.0.0.0",
+      reusePort: true,
+    }, () => {
+      log(`serving on port ${port}`);
+      resolve();
+    });
   });
 
   // Setup WebSocket server for Twilio Media Streams
