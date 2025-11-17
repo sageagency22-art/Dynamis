@@ -59,7 +59,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!user.organizationId) {
         const org = await storage.createOrganization({
           name: `${user.firstName || user.email}'s Organization`,
-          balance: 50, // Initial free credits
+          balance: 15, // Initial free credits (reduced from 50€)
         });
 
         const updatedUser = await storage.upsertUser({
