@@ -100,22 +100,22 @@ export default function Integrations() {
         throw new Error("Failed to initiate connection");
       }
       return await response.json() as {
-        type: "replit" | "oauth";
-        connectorId?: string;
+        type: "oauth";
         authUrl?: string;
         state?: string;
       };
     },
     onSuccess: (data, providerId) => {
-      if (data.type === "replit") {
-        toast({
-          title: "Connecteur Replit",
-          description: "Utilisez le panneau Replit pour configurer cette intégration.",
-        });
-        // TODO: Trigger Replit connector setup UI
-      } else if (data.authUrl) {
+      if (data.authUrl) {
         // Redirect to OAuth authorization
         window.location.href = data.authUrl;
+      } else {
+        toast({
+          title: "Erreur",
+          description: "URL d'autorisation manquante",
+          variant: "destructive",
+        });
+        setConnectingProvider(null);
       }
     },
     onError: (error: any) => {

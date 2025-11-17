@@ -22,45 +22,34 @@ export class IntegrationOrchestrator {
 
   /**
    * Initiate connection for a provider
-   * Returns connection URL or instructions depending on connector type
+   * Returns OAuth authorization URL
    */
   static async initiateConnection(
     organizationId: string,
     providerId: string,
     redirectUri: string
   ): Promise<{
-    type: "replit" | "oauth";
-    connectorId?: string;
-    authUrl?: string;
-    state?: string;
+    type: "oauth";
+    authUrl: string;
+    state: string;
   }> {
     const provider = getIntegrationProvider(providerId);
     if (!provider) {
       throw new Error(`Provider ${providerId} not found`);
     }
 
-    if (provider.connectorType === "replit") {
-      // For Replit connectors, return connector ID
-      // Frontend will use the use_integration tool
-      return {
-        type: "replit",
-        connectorId: provider.connectorId,
-      };
-    } else {
-      // For manual OAuth, generate authorization URL
-      if (!provider.oauthConfig) {
-        throw new Error(`OAuth config not found for ${providerId}`);
-      }
-
-      const state = this.generateState(organizationId, providerId);
-      const authUrl = this.buildAuthUrl(provider, redirectUri, state);
-
-      return {
-        type: "oauth",
-        authUrl,
-        state,
-      };
+    if (!provider.oauthConfig) {
+      throw new Error(`OAuth config not found for ${providerId}`);
     }
+
+    const state = this.generateState(organizationId, providerId);
+    const authUrl = this.buildAuthUrl(provider, redirectUri, state);
+
+    return {
+      type: "oauth",
+      authUrl,
+      state,
+    };
   }
 
   /**
@@ -215,6 +204,16 @@ export class IntegrationOrchestrator {
       response_type: "code",
       scope: provider.oauthConfig.scopes.join(" "),
     });
+
+    // Provider-specific parameters
+    if (provider.provider === "google") {
+      params.append("access_type", "offline");
+      params.append("prompt", "consent");
+    }
+
+    if (provider.provider === "notion") {
+      params.append("owner", "user");
+    }
 
     return `${provider.oauthConfig.authorizationUrl}?${params.toString()}`;
   }
