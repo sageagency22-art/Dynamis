@@ -77,6 +77,7 @@ export default function Landing() {
       <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
+            {/* Logo */}
             <Link href="/">
               <img 
                 src={dynamisLogo} 
@@ -85,15 +86,33 @@ export default function Landing() {
                 data-testid="logo-dynamis"
               />
             </Link>
-            <div className="flex items-center gap-4">
+            
+            {/* Navigation centrale */}
+            <nav className="hidden md:flex items-center gap-8">
+              <Link href="/services" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer" data-testid="nav-services">
+                Services
+              </Link>
+              <Link href="/secteurs" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer" data-testid="nav-secteurs">
+                Secteurs
+              </Link>
+              <Link href="/pricing" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer" data-testid="nav-pricing">
+                Tarification
+              </Link>
+              <Link href="/ressources" className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer" data-testid="nav-ressources">
+                Ressources
+              </Link>
+            </nav>
+            
+            {/* Boutons CTA */}
+            <div className="flex items-center gap-3">
               <Link href="/login">
                 <Button variant="outline" data-testid="button-login">
                   Connexion
                 </Button>
               </Link>
-              <Link href="/pricing">
-                <Button data-testid="button-pricing">
-                  Nos tarifs
+              <Link href="/contact">
+                <Button data-testid="button-contact">
+                  Nous contacter
                 </Button>
               </Link>
             </div>

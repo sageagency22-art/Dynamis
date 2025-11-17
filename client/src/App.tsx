@@ -9,6 +9,10 @@ import { useAuth } from "@/hooks/useAuth";
 
 // Pages
 import Landing from "@/pages/landing";
+import Services from "@/pages/services";
+import Secteurs from "@/pages/secteurs";
+import Ressources from "@/pages/ressources";
+import Contact from "@/pages/contact";
 import Pricing from "@/pages/pricing";
 import Login from "@/pages/login";
 import Signup from "@/pages/signup";
@@ -44,6 +48,10 @@ function AuthenticatedApp() {
       {!isAuthenticated ? (
         <Switch>
           <Route path="/" component={Landing} />
+          <Route path="/services" component={Services} />
+          <Route path="/secteurs" component={Secteurs} />
+          <Route path="/ressources" component={Ressources} />
+          <Route path="/contact" component={Contact} />
           <Route path="/pricing" component={Pricing} />
           <Route path="/login" component={Login} />
           <Route path="/signup" component={Signup} />
