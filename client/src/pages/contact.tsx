@@ -84,16 +84,12 @@ export default function Contact() {
             </nav>
             
             <div className="flex items-center gap-3">
-              <Link href="/login">
-                <Button variant="outline" data-testid="button-login">
-                  Connexion
-                </Button>
-              </Link>
-              <Link href="/contact">
-                <Button data-testid="button-contact">
-                  Nous contacter
-                </Button>
-              </Link>
+              <Button variant="outline" asChild data-testid="button-login">
+                <Link href="/login">Connexion</Link>
+              </Button>
+              <Button asChild data-testid="button-contact">
+                <Link href="/contact">Nous contacter</Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -319,11 +315,9 @@ export default function Contact() {
                   <p className="mb-6 opacity-90">
                     Prêt à voir ce que Dynamis peut faire pour votre équipe ? Parlons-en !
                   </p>
-                  <Link href="/pricing">
-                    <Button variant="secondary" className="w-full" data-testid="button-pricing-cta">
-                      Découvrir les tarifs
-                    </Button>
-                  </Link>
+                  <Button variant="secondary" asChild className="w-full" data-testid="button-pricing-cta">
+                    <Link href="/pricing">Découvrir les tarifs</Link>
+                  </Button>
                 </CardContent>
               </Card>
             </div>

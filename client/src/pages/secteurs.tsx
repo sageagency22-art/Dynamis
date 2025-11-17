@@ -176,16 +176,12 @@ export default function Secteurs() {
             </nav>
             
             <div className="flex items-center gap-3">
-              <Link href="/login">
-                <Button variant="outline" data-testid="button-login">
-                  Connexion
-                </Button>
-              </Link>
-              <Link href="/contact">
-                <Button data-testid="button-contact">
-                  Nous contacter
-                </Button>
-              </Link>
+              <Button variant="outline" asChild data-testid="button-login">
+                <Link href="/login">Connexion</Link>
+              </Button>
+              <Button asChild data-testid="button-contact">
+                <Link href="/contact">Nous contacter</Link>
+              </Button>
             </div>
           </div>
         </div>

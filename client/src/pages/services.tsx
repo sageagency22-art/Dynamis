@@ -130,16 +130,12 @@ export default function Services() {
             </nav>
             
             <div className="flex items-center gap-3">
-              <Link href="/login">
-                <Button variant="outline" data-testid="button-login">
-                  Connexion
-                </Button>
-              </Link>
-              <Link href="/contact">
-                <Button data-testid="button-contact">
-                  Nous contacter
-                </Button>
-              </Link>
+              <Button variant="outline" asChild data-testid="button-login">
+                <Link href="/login">Connexion</Link>
+              </Button>
+              <Button asChild data-testid="button-contact">
+                <Link href="/contact">Nous contacter</Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -157,16 +153,12 @@ export default function Services() {
               Dynamis transforme la façon dont vous gérez vos appels téléphoniques. Créez des agents vocaux IA qui comprennent, répondent et agissent comme votre équipe.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/contact">
-                <Button size="lg" data-testid="button-demo">
-                  Planifier une démo
-                </Button>
-              </Link>
-              <Link href="/pricing">
-                <Button size="lg" variant="outline" data-testid="button-pricing">
-                  Voir les tarifs
-                </Button>
-              </Link>
+              <Button size="lg" asChild data-testid="button-demo">
+                <Link href="/contact">Planifier une démo</Link>
+              </Button>
+              <Button size="lg" variant="outline" asChild data-testid="button-pricing">
+                <Link href="/pricing">Voir les tarifs</Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -243,16 +235,12 @@ export default function Services() {
             Rejoignez les entreprises qui ont déjà automatisé leurs appels avec Dynamis
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/contact">
-              <Button size="lg" variant="secondary" data-testid="button-cta-contact">
-                Planifier une démo gratuite
-              </Button>
-            </Link>
-            <Link href="/pricing">
-              <Button size="lg" variant="outline" className="border-primary-foreground text-primary-foreground hover:bg-primary-foreground hover:text-primary" data-testid="button-cta-pricing">
-                Découvrir les tarifs
-              </Button>
-            </Link>
+            <Button size="lg" variant="secondary" asChild data-testid="button-cta-contact">
+              <Link href="/contact">Planifier une démo gratuite</Link>
+            </Button>
+            <Button size="lg" variant="outline" asChild className="border-primary-foreground text-primary-foreground hover:bg-primary-foreground hover:text-primary" data-testid="button-cta-pricing">
+              <Link href="/pricing">Découvrir les tarifs</Link>
+            </Button>
           </div>
         </div>
       </section>

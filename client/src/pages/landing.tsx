@@ -105,16 +105,12 @@ export default function Landing() {
             
             {/* Boutons CTA */}
             <div className="flex items-center gap-3">
-              <Link href="/login">
-                <Button variant="outline" data-testid="button-login">
-                  Connexion
-                </Button>
-              </Link>
-              <Link href="/contact">
-                <Button data-testid="button-contact">
-                  Nous contacter
-                </Button>
-              </Link>
+              <Button variant="outline" asChild data-testid="button-login">
+                <Link href="/login">Connexion</Link>
+              </Button>
+              <Button asChild data-testid="button-contact">
+                <Link href="/contact">Nous contacter</Link>
+              </Button>
             </div>
           </div>
         </div>
@@ -132,16 +128,12 @@ export default function Landing() {
               Gagnez du temps, améliorez l'expérience client et ne manquez plus aucun appel
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/signup">
-                <Button size="lg" data-testid="button-get-started">
-                  Planifier une démo
-                </Button>
-              </Link>
-              <Link href="/pricing">
-                <Button size="lg" variant="outline" data-testid="button-view-pricing">
-                  Voir les tarifs
-                </Button>
-              </Link>
+              <Button size="lg" asChild data-testid="button-get-started">
+                <Link href="/signup">Planifier une démo</Link>
+              </Button>
+              <Button size="lg" variant="outline" asChild data-testid="button-view-pricing">
+                <Link href="/pricing">Voir les tarifs</Link>
+              </Button>
             </div>
           </div>
         </div>
