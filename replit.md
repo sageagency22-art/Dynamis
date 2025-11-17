@@ -14,7 +14,7 @@ Preferred communication style: Simple, everyday language.
 The frontend uses React with TypeScript, Vite for bundling, Wouter for routing, and React Query for state management. The UI is built with shadcn/ui (Radix UI primitives) and Tailwind CSS, following a professional B2B aesthetic inspired by Linear and Notion. A custom HSL-based color scheme with CSS variables ensures theming support. XY Flow provides a visual, drag-and-drop node-based editor for designing conversation flows. The layout includes a fixed sidebar navigation and a full-viewport builder canvas.
 
 ### Backend Architecture
-The backend is built with Express.js and TypeScript, utilizing Replit Auth (OpenID Connect) for session-based authentication with PostgreSQL-backed session storage. It features a RESTful API organized by resource domains, protected by authentication middleware. Drizzle ORM is used for type-safe database operations with Neon serverless PostgreSQL. The database schema supports multi-tenancy, user management, agent configurations (nodes, connections, variables), phone numbers, call analytics, third-party integrations, custom data storage, and payment history. A storage interface pattern abstracts database operations.
+The backend is built with Express.js and TypeScript, utilizing a custom authentication system with email/password + Google OAuth for session-based authentication with PostgreSQL-backed session storage (connect-pg-simple). It features a RESTful API organized by resource domains, protected by authentication middleware. Drizzle ORM is used for type-safe database operations with Neon serverless PostgreSQL. The database schema supports multi-tenancy, user management (with email verification and password reset), agent configurations (nodes, connections, variables), phone numbers, call analytics, third-party integrations, custom data storage, and payment history. A storage interface pattern abstracts database operations. Sessions are secured with httpOnly, secure (production), and sameSite=Lax cookies for CSRF protection.
 
 ### Voice Calling Backend
 The platform integrates Twilio for inbound call handling, generating TwiML responses and tracking call lifecycles. AI services leverage Deepgram for speech-to-text, OpenAI for LLM processing, and ElevenLabs for text-to-speech, with all API keys centrally managed in Replit Secrets. A WebSocket server handles real-time audio streaming, facilitating an STT ↔ LLM ↔ TTS pipeline. FFmpeg is integrated for audio format conversions (MP3 to mulaw for Twilio, mulaw to PCM for Deepgram). An automatic billing system calculates call costs based on duration and tracks all usage events (LLM, voice, transcription) with a platform markup.
@@ -75,6 +75,18 @@ The platform supports a hybrid approach to third-party integrations:
 - Security: Organization ownership validation on all number operations, server-side balance checks
 
 **Recent Changes** (Nov 17, 2025):
+- **CRITICAL: Replaced Replit Auth with custom authentication system**
+  - Implemented email/password authentication with bcrypt hashing
+  - Added Google OAuth integration with CSRF protection (HMAC-based state validation)
+  - PostgreSQL session store (connect-pg-simple) for production-ready sessions
+  - Email verification system with secure tokens and expiration
+  - Password reset functionality with secure token-based flow
+  - Session security: httpOnly, secure (production), sameSite=Lax for CSRF protection
+  - Legacy Replit Auth endpoint maintained for backward compatibility (/api/auth/user-legacy)
+  - Migrated all 53 protected routes from isAuthenticated to isCustomAuthenticated
+  - Middleware attaches req.user.claims.sub for compatibility with existing code
+  - Response sanitization: excludes passwordHash, tokens, and sensitive fields
+  - Cookie namespace: "dynamis.sid" to avoid conflicts
 - Fixed critical routing bug: switched from provider-based to integration-type-based action execution
 - Successfully integrated Google Calendar via Replit Connector
 - Frontend now correctly identifies and displays Replit Connector status
@@ -90,7 +102,7 @@ The platform supports a hybrid approach to third-party integrations:
 
 ## External Dependencies
 
-- **Authentication**: Replit Auth (OpenID Connect) for user and session management.
+- **Authentication**: Custom email/password + Google OAuth with PostgreSQL session store and CSRF protection.
 - **Database**: Neon Serverless PostgreSQL, accessed via WebSocket.
 - **UI Components & Styling**: Radix UI primitives, Tailwind CSS, Google Fonts (Inter, JetBrains Mono), Recharts, React Day Picker, React Icons.
 - **Form Management**: React Hook Form with Zod for validation.

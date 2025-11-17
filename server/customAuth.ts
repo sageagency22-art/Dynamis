@@ -43,9 +43,10 @@ export function setupCustomAuth(app: Express) {
       resave: false,
       saveUninitialized: false,
       cookie: {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
+        httpOnly: true, // Prevent XSS attacks by not allowing client-side JS to access cookie
+        secure: process.env.NODE_ENV === "production", // Only send cookie over HTTPS in production
+        sameSite: "lax", // CSRF protection: don't send cookie on cross-site POST requests
+        maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
       },
     })
   );

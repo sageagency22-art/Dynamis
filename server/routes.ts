@@ -84,7 +84,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Legacy Replit Auth (kept for backward compatibility during migration)
   await setupAuth(app);
-  app.get("/api/auth/user-legacy", isCustomAuthenticated, async (req: any, res) => {
+  app.get("/api/auth/user-legacy", isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
@@ -105,10 +105,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
           organizationId: org.id,
         });
 
-        return res.json(updatedUser);
+        // Sanitize response to exclude sensitive fields
+        const sanitizedUser = {
+          id: updatedUser.id,
+          email: updatedUser.email,
+          firstName: updatedUser.firstName,
+          lastName: updatedUser.lastName,
+          profileImageUrl: updatedUser.profileImageUrl,
+          emailVerified: updatedUser.emailVerified,
+          authProvider: updatedUser.authProvider,
+          organizationId: updatedUser.organizationId,
+          createdAt: updatedUser.createdAt,
+          updatedAt: updatedUser.updatedAt,
+        };
+
+        return res.json(sanitizedUser);
       }
 
-      res.json(user);
+      // Sanitize response to exclude sensitive fields
+      const sanitizedUser = {
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        profileImageUrl: user.profileImageUrl,
+        emailVerified: user.emailVerified,
+        authProvider: user.authProvider,
+        organizationId: user.organizationId,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      };
+
+      res.json(sanitizedUser);
     } catch (error) {
       console.error("Error fetching user:", error);
       res.status(500).json({ message: "Failed to fetch user" });
