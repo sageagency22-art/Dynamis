@@ -2,6 +2,19 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, isAuthenticated } from "./replitAuth";
+import { 
+  setupCustomAuth, 
+  isCustomAuthenticated, 
+  handleSignup, 
+  handleLogin, 
+  handleLogout,
+  handleVerifyEmail,
+  handleForgotPassword,
+  handleResetPassword,
+  getGoogleAuthUrl,
+  handleGoogleCallback,
+  getCurrentUser
+} from "./customAuth";
 import { z } from "zod";
 import {
   insertAgentSchema,
@@ -39,14 +52,39 @@ function sanitizeOrganization(org: Organization): Organization {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Setup Replit Auth
+  // Setup Custom Auth (email/password + Google OAuth)
+  setupCustomAuth(app);
+
+  // ============================================================================
+  // CUSTOM AUTHENTICATION ROUTES
+  // ============================================================================
+
+  // Email/Password Authentication
+  app.post("/api/auth/signup", handleSignup);
+  app.post("/api/auth/login", handleLogin);
+  app.post("/api/auth/logout", handleLogout);
+  app.get("/api/auth/verify-email", handleVerifyEmail);
+  app.post("/api/auth/forgot-password", handleForgotPassword);
+  app.post("/api/auth/reset-password", handleResetPassword);
+
+  // Google OAuth
+  app.get("/api/auth/google", (req, res) => {
+    try {
+      const authUrl = getGoogleAuthUrl(req);
+      res.redirect(authUrl);
+    } catch (error) {
+      console.error("Google OAuth not configured:", error);
+      res.redirect("/login?error=google_not_available");
+    }
+  });
+  app.get("/api/auth/google/callback", handleGoogleCallback);
+
+  // Get current user (no auth middleware - returns null if not authenticated)
+  app.get("/api/auth/user", getCurrentUser);
+
+  // Legacy Replit Auth (kept for backward compatibility during migration)
   await setupAuth(app);
-
-  // ============================================================================
-  // AUTHENTICATION ROUTES
-  // ============================================================================
-
-  app.get("/api/auth/user", isAuthenticated, async (req: any, res) => {
+  app.get("/api/auth/user-legacy", isCustomAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
@@ -81,7 +119,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ORGANIZATION ROUTES
   // ============================================================================
 
-  app.get("/api/organization", isAuthenticated, async (req: any, res) => {
+  app.get("/api/organization", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -106,7 +144,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ============================================================================
 
   // Get available LLM models with metadata
-  app.get("/api/models", isAuthenticated, async (_req, res) => {
+  app.get("/api/models", isCustomAuthenticated, async (_req, res) => {
     try {
       const models = getLLMModels();
       res.json(models);
@@ -117,7 +155,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get available voice providers
-  app.get("/api/voice-providers", isAuthenticated, async (_req, res) => {
+  app.get("/api/voice-providers", isCustomAuthenticated, async (_req, res) => {
     try {
       const providers = getVoiceProviders();
       res.json(providers);
@@ -128,7 +166,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get available transcription providers
-  app.get("/api/transcription-providers", isAuthenticated, async (_req, res) => {
+  app.get("/api/transcription-providers", isCustomAuthenticated, async (_req, res) => {
     try {
       const providers = getTranscriptionProviders();
       res.json(providers);
@@ -139,7 +177,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get voice catalog (all providers)
-  app.get("/api/voices", isAuthenticated, async (req: any, res) => {
+  app.get("/api/voices", isCustomAuthenticated, async (req: any, res) => {
     try {
       const provider = req.query.provider as string | undefined;
       
@@ -156,7 +194,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Generate voice preview
-  app.post("/api/voices/preview", isAuthenticated, async (req: any, res) => {
+  app.post("/api/voices/preview", isCustomAuthenticated, async (req: any, res) => {
     try {
       const { voiceId, provider } = req.body;
       
@@ -229,7 +267,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get ElevenLabs voices (using platform-wide API key)
-  app.get("/api/voices/elevenlabs", isAuthenticated, async (_req: any, res) => {
+  app.get("/api/voices/elevenlabs", isCustomAuthenticated, async (_req: any, res) => {
     // Use platform-wide API key from environment secrets
     const apiKey = process.env.ELEVENLABS_API_KEY;
     
@@ -253,7 +291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AGENT ROUTES
   // ============================================================================
 
-  app.get("/api/agents", isAuthenticated, async (req: any, res) => {
+  app.get("/api/agents", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -265,7 +303,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(agents);
   });
 
-  app.get("/api/agents/:id", isAuthenticated, async (req: any, res) => {
+  app.get("/api/agents/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -276,7 +314,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(agent);
   });
 
-  app.post("/api/agents", isAuthenticated, async (req: any, res) => {
+  app.post("/api/agents", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -299,7 +337,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/agents/:id", isAuthenticated, async (req: any, res) => {
+  app.patch("/api/agents/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -345,7 +383,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/agents/:id", isAuthenticated, async (req: any, res) => {
+  app.delete("/api/agents/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -362,7 +400,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AGENT NODE ROUTES
   // ============================================================================
 
-  app.get("/api/agents/:id/nodes", isAuthenticated, async (req: any, res) => {
+  app.get("/api/agents/:id/nodes", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -375,7 +413,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(nodes);
   });
 
-  app.post("/api/agents/:id/nodes", isAuthenticated, async (req: any, res) => {
+  app.post("/api/agents/:id/nodes", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -407,7 +445,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/nodes/:id", isAuthenticated, async (req: any, res) => {
+  app.patch("/api/nodes/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -460,7 +498,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/nodes/:id", isAuthenticated, async (req: any, res) => {
+  app.delete("/api/nodes/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -484,7 +522,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // AGENT VARIABLE ROUTES
   // ============================================================================
 
-  app.get("/api/agents/:id/variables", isAuthenticated, async (req: any, res) => {
+  app.get("/api/agents/:id/variables", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -497,7 +535,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(variables);
   });
 
-  app.post("/api/agents/:id/variables", isAuthenticated, async (req: any, res) => {
+  app.post("/api/agents/:id/variables", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -525,7 +563,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // NUMBERS ROUTES
   // ============================================================================
 
-  app.get("/api/numbers", isAuthenticated, async (req: any, res) => {
+  app.get("/api/numbers", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -537,7 +575,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(numbers);
   });
 
-  app.get("/api/numbers/available", isAuthenticated, async (req: any, res) => {
+  app.get("/api/numbers/available", isCustomAuthenticated, async (req: any, res) => {
     try {
       const countryCode = (req.query.countryCode as string) || "FR";
       const areaCode = req.query.areaCode ? parseInt(req.query.areaCode as string) : undefined;
@@ -566,7 +604,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/numbers", isAuthenticated, async (req: any, res) => {
+  app.post("/api/numbers", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -620,7 +658,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/numbers/:id", isAuthenticated, async (req: any, res) => {
+  app.patch("/api/numbers/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -661,7 +699,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/numbers/:id", isAuthenticated, async (req: any, res) => {
+  app.delete("/api/numbers/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -683,7 +721,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // NUMBER RENTAL ROUTES (Pool Management)
   // ============================================================================
 
-  app.get("/api/numbers/pool", isAuthenticated, async (req: any, res) => {
+  app.get("/api/numbers/pool", isCustomAuthenticated, async (req: any, res) => {
     try {
       const status = (req.query.status as string) || "available";
       const poolNumbers = await storage.getPoolNumbers(status);
@@ -694,7 +732,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/numbers/rent/:id", isAuthenticated, async (req: any, res) => {
+  app.post("/api/numbers/rent/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -792,7 +830,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/numbers/release/:id", isAuthenticated, async (req: any, res) => {
+  app.post("/api/numbers/release/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -837,7 +875,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CALLS ROUTES
   // ============================================================================
 
-  app.get("/api/calls", isAuthenticated, async (req: any, res) => {
+  app.get("/api/calls", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -849,7 +887,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(calls);
   });
 
-  app.post("/api/calls", isAuthenticated, async (req: any, res) => {
+  app.post("/api/calls", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -892,7 +930,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // INTEGRATIONS ROUTES
   // ============================================================================
 
-  app.get("/api/integrations", isAuthenticated, async (req: any, res) => {
+  app.get("/api/integrations", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -904,7 +942,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(integrations);
   });
 
-  app.post("/api/integrations", isAuthenticated, async (req: any, res) => {
+  app.post("/api/integrations", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -927,7 +965,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/integrations/:id", isAuthenticated, async (req: any, res) => {
+  app.patch("/api/integrations/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -964,7 +1002,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/integrations/:id", isAuthenticated, async (req: any, res) => {
+  app.delete("/api/integrations/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -982,7 +1020,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get agents linked to an integration
-  app.get("/api/integrations/:id/agents", isAuthenticated, async (req: any, res) => {
+  app.get("/api/integrations/:id/agents", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1000,7 +1038,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Link an agent to an integration
-  app.post("/api/integrations/:id/agents/:agentId", isAuthenticated, async (req: any, res) => {
+  app.post("/api/integrations/:id/agents/:agentId", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1027,7 +1065,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Unlink an agent from an integration
-  app.delete("/api/agent-integrations/:id", isAuthenticated, async (req: any, res) => {
+  app.delete("/api/agent-integrations/:id", isCustomAuthenticated, async (req: any, res) => {
     await storage.deleteAgentIntegration(req.params.id);
     res.status(204).send();
   });
@@ -1036,7 +1074,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // INTEGRATION ORCHESTRATION ROUTES
   // ============================================================================
 
-  app.get("/api/integrations/catalog", isAuthenticated, async (req: any, res) => {
+  app.get("/api/integrations/catalog", isCustomAuthenticated, async (req: any, res) => {
     try {
       const { IntegrationOrchestrator } = await import("./services/integrationOrchestrator");
       const catalog = await IntegrationOrchestrator.getCatalog();
@@ -1047,7 +1085,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/integrations/connect", isAuthenticated, async (req: any, res) => {
+  app.post("/api/integrations/connect", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1074,7 +1112,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/integrations/callback", isAuthenticated, async (req: any, res) => {
+  app.post("/api/integrations/callback", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1108,7 +1146,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/integrations/disconnect/:id", isAuthenticated, async (req: any, res) => {
+  app.post("/api/integrations/disconnect/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1130,7 +1168,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // INTEGRATION ACTIONS ROUTES
   // ============================================================================
 
-  app.get("/api/integrations/actions", isAuthenticated, async (req: any, res) => {
+  app.get("/api/integrations/actions", isCustomAuthenticated, async (req: any, res) => {
     try {
       const actions = await storage.getIntegrationActions();
       res.json(actions);
@@ -1140,7 +1178,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/integrations/actions/available", isAuthenticated, async (req: any, res) => {
+  app.get("/api/integrations/actions/available", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1158,7 +1196,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/integrations/execute", isAuthenticated, async (req: any, res) => {
+  app.post("/api/integrations/execute", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1190,7 +1228,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // DATA CENTER ROUTES
   // ============================================================================
 
-  app.get("/api/data-centers", isAuthenticated, async (req: any, res) => {
+  app.get("/api/data-centers", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1202,7 +1240,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(dataCenters);
   });
 
-  app.get("/api/data-centers/:id", isAuthenticated, async (req: any, res) => {
+  app.get("/api/data-centers/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1213,7 +1251,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(dc);
   });
 
-  app.post("/api/data-centers", isAuthenticated, async (req: any, res) => {
+  app.post("/api/data-centers", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1236,7 +1274,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/data-centers/:id", isAuthenticated, async (req: any, res) => {
+  app.patch("/api/data-centers/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1249,7 +1287,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(updated);
   });
 
-  app.delete("/api/data-centers/:id", isAuthenticated, async (req: any, res) => {
+  app.delete("/api/data-centers/:id", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1263,7 +1301,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Data Center Items
-  app.get("/api/data-centers/:id/items", isAuthenticated, async (req: any, res) => {
+  app.get("/api/data-centers/:id/items", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1276,7 +1314,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(items);
   });
 
-  app.post("/api/data-centers/:id/items", isAuthenticated, async (req: any, res) => {
+  app.post("/api/data-centers/:id/items", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1304,7 +1342,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // PAYMENTS ROUTES
   // ============================================================================
 
-  app.get("/api/payments", isAuthenticated, async (req: any, res) => {
+  app.get("/api/payments", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1316,7 +1354,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(payments);
   });
 
-  app.post("/api/payments/recharge", isAuthenticated, async (req: any, res) => {
+  app.post("/api/payments/recharge", isCustomAuthenticated, async (req: any, res) => {
     const userId = req.user.claims.sub;
     const user = await storage.getUser(userId);
     
@@ -1587,7 +1625,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ============================================================================
 
   // Get usage events for organization
-  app.get("/api/usage-events", isAuthenticated, async (req: any, res) => {
+  app.get("/api/usage-events", isCustomAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);

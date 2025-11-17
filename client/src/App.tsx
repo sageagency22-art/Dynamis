@@ -10,6 +10,8 @@ import { useAuth } from "@/hooks/useAuth";
 // Pages
 import Landing from "@/pages/landing";
 import Pricing from "@/pages/pricing";
+import Login from "@/pages/login";
+import Signup from "@/pages/signup";
 import Dashboard from "@/pages/dashboard";
 import Agents from "@/pages/agents";
 import AgentBuilder from "@/pages/agent-builder";
@@ -43,6 +45,8 @@ function AuthenticatedApp() {
         <Switch>
           <Route path="/" component={Landing} />
           <Route path="/pricing" component={Pricing} />
+          <Route path="/login" component={Login} />
+          <Route path="/signup" component={Signup} />
           <Route component={NotFound} />
         </Switch>
       ) : (
