@@ -142,13 +142,49 @@ export class IntegrationActionBus {
     action: IntegrationAction,
     input: Record<string, any>
   ): Promise<any> {
-    // For Replit connectors, use the connector API
-    // This is a simplified implementation - actual implementation would use Replit SDK
-    console.log(`Executing Replit connector action: ${integration.provider}.${action.actionKey}`);
+    console.log(`Executing Replit connector action: ${integration.type}.${action.actionKey}`);
     console.log("Input:", input);
 
-    // TODO: Implement actual Replit connector API calls
-    throw new Error("Replit connector execution not yet implemented");
+    // Route based on integration type (not provider, as multiple integrations can share the same provider)
+    switch (integration.type) {
+      case "google-calendar":
+        return this.executeGoogleCalendarAction(action, input);
+      
+      case "google-sheets":
+        throw new Error("Google Sheets connector not yet implemented");
+      
+      default:
+        throw new Error(`Replit connector not implemented for integration type: ${integration.type}`);
+    }
+  }
+
+  private static async executeGoogleCalendarAction(
+    action: IntegrationAction,
+    input: Record<string, any>
+  ): Promise<any> {
+    const { createCalendarEvent, listCalendarEvents } = await import("../clients/googleCalendarClient");
+
+    switch (action.actionKey) {
+      case "createEvent":
+        return createCalendarEvent({
+          summary: input.summary,
+          description: input.description,
+          startTime: input.startTime,
+          endTime: input.endTime,
+          attendees: input.attendees,
+          location: input.location,
+        });
+      
+      case "listEvents":
+        return listCalendarEvents({
+          maxResults: input.maxResults,
+          timeMin: input.timeMin,
+          timeMax: input.timeMax,
+        });
+      
+      default:
+        throw new Error(`Unknown Google Calendar action: ${action.actionKey}`);
+    }
   }
 
   private static async executeManualOAuthAction(
