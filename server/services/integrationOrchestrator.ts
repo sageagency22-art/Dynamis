@@ -1,6 +1,7 @@
 import { storage } from "../storage";
 import { INTEGRATIONS_CATALOG, getIntegrationProvider, type IntegrationProvider } from "../data/integrationsCatalog";
 import type { Integration, InsertIntegration } from "@shared/schema";
+import crypto from "crypto";
 
 /**
  * Integration Orchestrator - manages both Replit connectors and manual OAuth flows
@@ -183,7 +184,6 @@ export class IntegrationOrchestrator {
   // ============================================================================
 
   private static generateState(organizationId: string, providerId: string): string {
-    const crypto = require("crypto");
     const data = `${organizationId}:${providerId}`;
     const secret = process.env.SESSION_SECRET || "default-secret-change-in-production";
     const hmac = crypto.createHmac("sha256", secret);
@@ -202,7 +202,6 @@ export class IntegrationOrchestrator {
       if (stateOrg !== organizationId || stateProv !== providerId) return false;
 
       // Verify HMAC signature
-      const crypto = require("crypto");
       const data = `${stateOrg}:${stateProv}`;
       const secret = process.env.SESSION_SECRET || "default-secret-change-in-production";
       const hmac = crypto.createHmac("sha256", secret);
