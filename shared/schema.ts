@@ -156,11 +156,19 @@ export const agentVariables = pgTable("agent_variables", {
 
 export const numbers = pgTable("numbers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  organizationId: varchar("organization_id").notNull().references(() => organizations.id),
+  organizationId: varchar("organization_id").references(() => organizations.id), // Nullable for pool numbers
   phoneNumber: varchar("phone_number", { length: 20 }).notNull().unique(),
   agentId: varchar("agent_id").references(() => agents.id),
   mode: varchar("mode", { length: 20 }).default("inbound"), // "inbound" | "outbound" | "both"
   twilioSid: varchar("twilio_sid", { length: 100 }),
+  
+  // Rental management
+  status: varchar("status", { length: 20 }).default("available"), // "available" | "rented" | "custom"
+  isPoolNumber: boolean("is_pool_number").default(false), // true = pre-bought pool number, false = custom number
+  rentalPricePerMonth: real("rental_price_per_month").default(2.00), // Price charged to customer (€)
+  costPerMonth: real("cost_per_month").default(1.15), // Actual Twilio cost (€)
+  rentedUntil: timestamp("rented_until"), // Expiration date for rental
+  
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

@@ -679,6 +679,125 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ============================================================================
+  // NUMBER RENTAL ROUTES (Pool Management)
+  // ============================================================================
+
+  app.get("/api/numbers/pool", isAuthenticated, async (req: any, res) => {
+    try {
+      const status = (req.query.status as string) || "available";
+      const poolNumbers = await storage.getPoolNumbers(status);
+      res.json(poolNumbers);
+    } catch (error: any) {
+      console.error("Error fetching pool numbers:", error);
+      res.status(500).json({ message: "Failed to fetch pool numbers" });
+    }
+  });
+
+  app.post("/api/numbers/rent/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    try {
+      const numberId = req.params.id;
+      const { durationMonths, agentId } = req.body;
+
+      if (!durationMonths || durationMonths < 1) {
+        return res.status(400).json({ message: "Duration must be at least 1 month" });
+      }
+
+      // Get the number from pool
+      const number = await storage.getNumberById(numberId);
+      if (!number || !number.isPoolNumber || number.status !== "available") {
+        return res.status(400).json({ message: "Number not available for rent" });
+      }
+
+      // Validate agent if provided
+      if (agentId) {
+        const agent = await storage.getAgent(agentId);
+        if (!agent || agent.organizationId !== user.organizationId) {
+          return res.status(400).json({ message: "Invalid agent ID" });
+        }
+      }
+
+      // Calculate rental cost and dates
+      const rentalCost = number.rentalPricePerMonth! * durationMonths;
+      const rentedUntil = new Date();
+      rentedUntil.setMonth(rentedUntil.getMonth() + durationMonths);
+
+      // Check organization balance
+      const org = await storage.getOrganization(user.organizationId);
+      if (!org || org.balance < rentalCost) {
+        return res.status(400).json({ 
+          message: "Insufficient balance", 
+          required: rentalCost,
+          current: org?.balance || 0 
+        });
+      }
+
+      // Deduct from balance
+      await storage.updateOrganization(user.organizationId, {
+        balance: org.balance - rentalCost
+      });
+
+      // Update number status
+      const updated = await storage.updateNumber(numberId, {
+        status: "rented",
+        organizationId: user.organizationId,
+        agentId: agentId || null,
+        rentedUntil
+      });
+
+      res.json({ 
+        number: updated,
+        charged: rentalCost,
+        rentedUntil
+      });
+    } catch (error: any) {
+      console.error("Error renting number:", error);
+      res.status(500).json({ message: error.message || "Failed to rent number" });
+    }
+  });
+
+  app.post("/api/numbers/release/:id", isAuthenticated, async (req: any, res) => {
+    const userId = req.user.claims.sub;
+    const user = await storage.getUser(userId);
+    
+    if (!user?.organizationId) {
+      return res.status(400).json({ message: "No organization found" });
+    }
+
+    try {
+      const numberId = req.params.id;
+      const number = await storage.getNumberById(numberId);
+      
+      if (!number || !number.isPoolNumber) {
+        return res.status(404).json({ message: "Pool number not found" });
+      }
+
+      if (number.organizationId !== user.organizationId) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
+      // Release the number back to pool
+      const updated = await storage.updateNumber(numberId, {
+        status: "available",
+        organizationId: null,
+        agentId: null,
+        rentedUntil: null
+      });
+
+      res.json(updated);
+    } catch (error: any) {
+      console.error("Error releasing number:", error);
+      res.status(500).json({ message: "Failed to release number" });
+    }
+  });
+
+  // ============================================================================
   // CALLS ROUTES
   // ============================================================================
 

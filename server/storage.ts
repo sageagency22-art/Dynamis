@@ -72,6 +72,7 @@ export interface IStorage {
   // Numbers
   getNumbers(organizationId: string): Promise<PhoneNumber[]>;
   getNumberById(id: string): Promise<PhoneNumber | undefined>;
+  getPoolNumbers(status?: string): Promise<PhoneNumber[]>;
   createNumber(number: InsertNumber): Promise<PhoneNumber>;
   updateNumber(id: string, data: Partial<PhoneNumber>): Promise<PhoneNumber>;
   deleteNumber(id: string): Promise<void>;
@@ -311,6 +312,20 @@ export class DatabaseStorage implements IStorage {
   async getNumberById(id: string): Promise<PhoneNumber | undefined> {
     const [number] = await db.select().from(schema.numbers).where(eq(schema.numbers.id, id));
     return number;
+  }
+
+  async getPoolNumbers(status?: string): Promise<PhoneNumber[]> {
+    if (status) {
+      return db.select()
+        .from(schema.numbers)
+        .where(
+          and(
+            eq(schema.numbers.isPoolNumber, true),
+            eq(schema.numbers.status, status)
+          )
+        );
+    }
+    return db.select().from(schema.numbers).where(eq(schema.numbers.isPoolNumber, true));
   }
 
   async createNumber(numberData: InsertNumber): Promise<PhoneNumber> {
