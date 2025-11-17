@@ -13,7 +13,6 @@ import Dashboard from "@/pages/dashboard";
 import Agents from "@/pages/agents";
 import AgentBuilder from "@/pages/agent-builder";
 import Numbers from "@/pages/numbers";
-import RentNumber from "@/pages/rent-number";
 import Integrations from "@/pages/integrations";
 import IntegrationsCallback from "@/pages/integrations-callback";
 import DataCenterPage from "@/pages/data-center";
@@ -54,7 +53,6 @@ function AuthenticatedApp() {
                 <Route path="/agents" component={Agents} />
                 <Route path="/agents/:id" component={AgentBuilder} />
                 <Route path="/numbers" component={Numbers} />
-                <Route path="/rent-number" component={RentNumber} />
                 <Route path="/integrations" component={Integrations} />
                 <Route path="/integrations/callback" component={IntegrationsCallback} />
                 <Route path="/data-center" component={DataCenterPage} />
