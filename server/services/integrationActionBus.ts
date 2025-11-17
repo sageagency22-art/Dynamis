@@ -147,9 +147,6 @@ export class IntegrationActionBus {
 
     // Route based on integration type (not provider, as multiple integrations can share the same provider)
     switch (integration.type) {
-      case "google-calendar":
-        return this.executeGoogleCalendarAction(action, input);
-      
       case "google-sheets":
         throw new Error("Google Sheets connector not yet implemented");
       
@@ -159,6 +156,7 @@ export class IntegrationActionBus {
   }
 
   private static async executeGoogleCalendarAction(
+    integration: Integration,
     action: IntegrationAction,
     input: Record<string, any>
   ): Promise<any> {
@@ -166,7 +164,7 @@ export class IntegrationActionBus {
 
     switch (action.actionKey) {
       case "createEvent":
-        return createCalendarEvent({
+        return createCalendarEvent(integration, {
           summary: input.summary,
           description: input.description,
           startTime: input.startTime,
@@ -176,7 +174,7 @@ export class IntegrationActionBus {
         });
       
       case "listEvents":
-        return listCalendarEvents({
+        return listCalendarEvents(integration, {
           maxResults: input.maxResults,
           timeMin: input.timeMin,
           timeMax: input.timeMax,
@@ -192,26 +190,25 @@ export class IntegrationActionBus {
     action: IntegrationAction,
     input: Record<string, any>
   ): Promise<any> {
-    // For manual OAuth, call provider APIs directly
-    const executor = this.getProviderExecutor(integration.provider);
-    if (!executor) {
-      throw new Error(`No executor found for provider ${integration.provider}`);
+    console.log(`Executing manual OAuth action: ${integration.type}.${action.actionKey}`);
+
+    // Route by integration type to support multiple integrations from same provider
+    switch (integration.type) {
+      case "google-calendar":
+        return this.executeGoogleCalendarAction(integration, action, input);
+      
+      case "slack":
+        return this.executeSlackAction(integration, action, input);
+      
+      case "notion":
+      case "hubspot":
+      case "asana":
+      case "google-sheets":
+        throw new Error(`${integration.type} integration not yet implemented`);
+      
+      default:
+        throw new Error(`No executor found for integration type: ${integration.type}`);
     }
-
-    return executor(integration, action, input);
-  }
-
-  private static getProviderExecutor(provider: string): ((
-    integration: Integration,
-    action: IntegrationAction,
-    input: Record<string, any>
-  ) => Promise<any>) | null {
-    const executors: Record<string, any> = {
-      slack: this.executeSlackAction.bind(this),
-      // Add more providers as needed
-    };
-
-    return executors[provider] || null;
   }
 
   // ============================================================================

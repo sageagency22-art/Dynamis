@@ -29,8 +29,17 @@ export const INTEGRATIONS_CATALOG: IntegrationProvider[] = [
     provider: "google",
     category: "calendar",
     description: "Gérer les rendez-vous et événements",
-    connectorType: "replit",
-    connectorId: "connector:ccfg_google-calendar_DDDBAC03DE404369B74F32E78D",
+    connectorType: "manual",
+    oauthConfig: {
+      authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+      tokenUrl: "https://oauth2.googleapis.com/token",
+      scopes: [
+        "https://www.googleapis.com/auth/calendar",
+        "https://www.googleapis.com/auth/calendar.events"
+      ],
+      clientIdEnvVar: "GOOGLE_CLIENT_ID",
+      clientSecretEnvVar: "GOOGLE_CLIENT_SECRET",
+    },
     capabilities: ["calendar", "events", "scheduling"],
     enabled: true,
   },
