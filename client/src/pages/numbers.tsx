@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Phone, Plus } from "lucide-react";
-import type { Number as PhoneNumber, Agent } from "@shared/schema";
+import { Phone, Plus, Calendar, Unlock } from "lucide-react";
+import type { Number as PhoneNumber, Agent, Organization } from "@shared/schema";
 
 export default function Numbers() {
   const { toast } = useToast();
@@ -35,6 +35,10 @@ export default function Numbers() {
 
   const { data: agents } = useQuery<Agent[]>({
     queryKey: ["/api/agents"],
+  });
+
+  const { data: organization } = useQuery<Organization>({
+    queryKey: ["/api/organization"],
   });
 
   const createNumberMutation = useMutation({
@@ -94,6 +98,38 @@ export default function Numbers() {
       toast({
         title: "Erreur",
         description: "Impossible de mettre à jour le numéro.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const releaseNumberMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return await apiRequest("POST", `/api/numbers/release/${id}`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/numbers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/numbers/pool"] });
+      toast({
+        title: "Numéro libéré",
+        description: "Le numéro a été retourné au pool.",
+      });
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Non autorisé",
+          description: "Reconnexion en cours...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Erreur",
+        description: "Impossible de libérer le numéro.",
         variant: "destructive",
       });
     },
@@ -168,12 +204,27 @@ export default function Numbers() {
             {numbers.map((number) => (
               <Card key={number.id} data-testid={`number-card-${number.id}`}>
                 <CardHeader>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
                     <CardTitle className="text-xl font-mono">{number.phoneNumber}</CardTitle>
-                    <Badge variant={number.agentId ? "default" : "secondary"}>
-                      {number.agentId ? "Assigné" : "Non assigné"}
-                    </Badge>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {number.isPoolNumber && (
+                        <Badge variant="outline">
+                          {number.status === "rented" ? "Loué" : "Pool"}
+                        </Badge>
+                      )}
+                      <Badge variant={number.agentId ? "default" : "secondary"}>
+                        {number.agentId ? "Assigné" : "Non assigné"}
+                      </Badge>
+                    </div>
                   </div>
+                  {number.isPoolNumber && number.rentedUntil && (
+                    <div className="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
+                      <Calendar className="w-4 h-4" />
+                      <span>
+                        Loué jusqu'au {new Date(number.rentedUntil).toLocaleDateString()}
+                      </span>
+                    </div>
+                  )}
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
@@ -221,6 +272,24 @@ export default function Numbers() {
                       </Select>
                     </div>
                   </div>
+
+                  {number.isPoolNumber && 
+                   number.status === "rented" && 
+                   organization && 
+                   number.organizationId === organization.id && (
+                    <div className="pt-2 border-t">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => releaseNumberMutation.mutate(number.id)}
+                        disabled={releaseNumberMutation.isPending}
+                        data-testid={`button-release-${number.id}`}
+                      >
+                        <Unlock className="w-4 h-4" />
+                        Libérer le numéro
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}

@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Bot,
   Phone,
+  ShoppingCart,
   Puzzle,
   Database,
   User,
@@ -40,6 +41,11 @@ const menuItems = [
     title: "Numéros",
     url: "/numbers",
     icon: Phone,
+  },
+  {
+    title: "Louer un numéro",
+    url: "/rent-number",
+    icon: ShoppingCart,
   },
   {
     title: "Intégrations",

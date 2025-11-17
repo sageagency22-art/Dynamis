@@ -711,7 +711,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Get the number from pool
       const number = await storage.getNumberById(numberId);
-      if (!number || !number.isPoolNumber || number.status !== "available") {
+      if (!number || !number.isPoolNumber) {
+        return res.status(404).json({ message: "Pool number not found" });
+      }
+
+      // Security: Verify number is available (not owned by anyone)
+      if (number.status !== "available" || number.organizationId !== null) {
         return res.status(400).json({ message: "Number not available for rent" });
       }
 
@@ -728,28 +733,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const rentedUntil = new Date();
       rentedUntil.setMonth(rentedUntil.getMonth() + durationMonths);
 
-      // Check organization balance
+      // Server-side balance validation (critical security check)
       const org = await storage.getOrganization(user.organizationId);
-      if (!org || org.balance < rentalCost) {
+      if (!org) {
+        return res.status(400).json({ message: "Organization not found" });
+      }
+      
+      if (org.balance < rentalCost) {
         return res.status(400).json({ 
           message: "Insufficient balance", 
           required: rentalCost,
-          current: org?.balance || 0 
+          current: org.balance
         });
       }
 
-      // Deduct from balance
-      await storage.updateOrganization(user.organizationId, {
-        balance: org.balance - rentalCost
-      });
+      // Atomic operation: Update number first, then deduct balance
+      // This minimizes risk of balance loss if number update fails
+      let updated;
+      try {
+        updated = await storage.updateNumber(numberId, {
+          status: "rented",
+          organizationId: user.organizationId,
+          agentId: agentId || null,
+          rentedUntil
+        });
+      } catch (error) {
+        console.error("Failed to update number:", error);
+        throw new Error("Failed to rent number - no charges applied");
+      }
 
-      // Update number status
-      const updated = await storage.updateNumber(numberId, {
-        status: "rented",
-        organizationId: user.organizationId,
-        agentId: agentId || null,
-        rentedUntil
-      });
+      // Only deduct balance after number update succeeds
+      try {
+        const newBalance = org.balance - rentalCost;
+        await storage.updateOrganization(user.organizationId, {
+          balance: newBalance
+        });
+      } catch (error) {
+        // Rollback: Release the number if balance deduction fails
+        console.error("Failed to deduct balance, rolling back number update:", error);
+        await storage.updateNumber(numberId, {
+          status: "available",
+          organizationId: null,
+          agentId: null,
+          rentedUntil: null
+        });
+        throw new Error("Failed to process payment - rental cancelled");
+      }
 
       res.json({ 
         number: updated,
@@ -778,8 +807,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ message: "Pool number not found" });
       }
 
+      // Security: Critical ownership check - prevent cross-org releases
       if (number.organizationId !== user.organizationId) {
-        return res.status(403).json({ message: "Forbidden" });
+        return res.status(403).json({ message: "Forbidden: You do not own this number" });
+      }
+
+      // Security: Verify number is actually rented
+      if (number.status !== "rented") {
+        return res.status(400).json({ message: "Number is not currently rented" });
       }
 
       // Release the number back to pool
