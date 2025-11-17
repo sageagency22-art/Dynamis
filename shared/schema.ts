@@ -260,6 +260,21 @@ export const integrationActions = pgTable("integration_actions", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Agent-Integration Linking (many-to-many)
+export const agentIntegrations = pgTable("agent_integrations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  agentId: varchar("agent_id").notNull().references(() => agents.id, { onDelete: 'cascade' }),
+  integrationId: varchar("integration_id").notNull().references(() => integrations.id, { onDelete: 'cascade' }),
+  organizationId: varchar("organization_id").notNull().references(() => organizations.id),
+  
+  // Configuration for this specific agent-integration link
+  enabled: boolean("enabled").default(true),
+  config: jsonb("config").$type<Record<string, any>>(), // Agent-specific integration settings
+  
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const dataCenters = pgTable("data_centers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   organizationId: varchar("organization_id").notNull().references(() => organizations.id),
@@ -466,6 +481,15 @@ export const insertIntegrationActionSchema = createInsertSchema(integrationActio
 });
 export type InsertIntegrationAction = z.infer<typeof insertIntegrationActionSchema>;
 export type IntegrationAction = typeof integrationActions.$inferSelect;
+
+// Agent Integrations
+export const insertAgentIntegrationSchema = createInsertSchema(agentIntegrations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type InsertAgentIntegration = z.infer<typeof insertAgentIntegrationSchema>;
+export type AgentIntegration = typeof agentIntegrations.$inferSelect;
 
 // Data Centers
 export const insertDataCenterSchema = createInsertSchema(dataCenters).omit({

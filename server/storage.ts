@@ -21,6 +21,8 @@ import type {
   InsertIntegration,
   IntegrationAction,
   InsertIntegrationAction,
+  AgentIntegration,
+  InsertAgentIntegration,
   DataCenter,
   InsertDataCenter,
   DataCenterItem,
@@ -100,6 +102,12 @@ export interface IStorage {
   createIntegrationAction(action: InsertIntegrationAction): Promise<IntegrationAction>;
   updateIntegrationAction(id: string, data: Partial<IntegrationAction>): Promise<IntegrationAction>;
   deleteIntegrationAction(id: string): Promise<void>;
+
+  // Agent Integrations
+  getAgentIntegrations(agentId: string): Promise<AgentIntegration[]>;
+  getIntegrationAgents(integrationId: string): Promise<AgentIntegration[]>;
+  createAgentIntegration(link: InsertAgentIntegration): Promise<AgentIntegration>;
+  deleteAgentIntegration(id: string): Promise<void>;
 
   // Data Centers
   getDataCenters(organizationId: string): Promise<DataCenter[]>;
@@ -477,6 +485,27 @@ export class DatabaseStorage implements IStorage {
 
   async deleteIntegrationAction(id: string): Promise<void> {
     await db.delete(schema.integrationActions).where(eq(schema.integrationActions.id, id));
+  }
+
+  // ============================================================================
+  // AGENT INTEGRATIONS
+  // ============================================================================
+
+  async getAgentIntegrations(agentId: string): Promise<AgentIntegration[]> {
+    return db.select().from(schema.agentIntegrations).where(eq(schema.agentIntegrations.agentId, agentId));
+  }
+
+  async getIntegrationAgents(integrationId: string): Promise<AgentIntegration[]> {
+    return db.select().from(schema.agentIntegrations).where(eq(schema.agentIntegrations.integrationId, integrationId));
+  }
+
+  async createAgentIntegration(linkData: InsertAgentIntegration): Promise<AgentIntegration> {
+    const [link] = await db.insert(schema.agentIntegrations).values(linkData).returning();
+    return link;
+  }
+
+  async deleteAgentIntegration(id: string): Promise<void> {
+    await db.delete(schema.agentIntegrations).where(eq(schema.agentIntegrations.id, id));
   }
 
   // ============================================================================
