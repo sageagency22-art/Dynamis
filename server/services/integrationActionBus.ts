@@ -9,14 +9,14 @@ export class IntegrationActionBus {
   /**
    * Execute an integration action
    * @param organizationId - Organization executing the action
-   * @param provider - Provider name (e.g., "google-calendar", "notion")
+   * @param integrationType - Integration type (e.g., "google-calendar", "notion")
    * @param actionKey - Action identifier (e.g., "createEvent", "createTask")
    * @param input - Action input parameters
    * @returns Action execution result
    */
   static async execute(
     organizationId: string,
-    provider: string,
+    integrationType: string,
     actionKey: string,
     input: Record<string, any>
   ): Promise<{
@@ -25,17 +25,17 @@ export class IntegrationActionBus {
     error?: string;
   }> {
     try {
-      // 1. Get the connected integration
-      const integration = await storage.getIntegrationByProvider(organizationId, provider);
+      // 1. Get the connected integration by type (not provider, to handle multiple Google services)
+      const integration = await storage.getIntegrationByType(organizationId, integrationType);
       if (!integration || !integration.connected) {
         return {
           success: false,
-          error: `Integration ${provider} not connected`,
+          error: `Integration ${integrationType} not connected`,
         };
       }
 
       // 2. Get the action definition
-      const action = await storage.getIntegrationAction(provider, actionKey);
+      const action = await storage.getIntegrationAction(integrationType, actionKey);
       if (!action || !action.enabled) {
         return {
           success: false,
@@ -60,7 +60,7 @@ export class IntegrationActionBus {
         data: result,
       };
     } catch (error: any) {
-      console.error(`Error executing action ${provider}.${actionKey}:`, error);
+      console.error(`Error executing action ${integrationType}.${actionKey}:`, error);
       return {
         success: false,
         error: error.message || "Unknown error",

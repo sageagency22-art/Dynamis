@@ -31,6 +31,35 @@ The platform integrates various AI providers:
 - **Voice Services**: ElevenLabs, OpenAI, Google, and Azure, with dedicated API endpoints to fetch available voices and provider metadata.
 - **Transcription Services**: Deepgram and other providers, with an endpoint `/api/transcription-providers`.
 
+### Third-Party Integrations System
+The platform supports a hybrid approach to third-party integrations:
+
+**Replit Connectors (Automatic OAuth)**:
+- Google Calendar (fully implemented) - Automatic token management via Replit infrastructure
+- Google Sheets (planned) - Will use Replit Connector pattern
+- Tokens are automatically refreshed and managed by Replit's connector system
+- Integration through `server/clients/googleCalendarClient.ts` using blueprint-provided code
+- No manual OAuth configuration required, credentials managed securely by Replit
+
+**Manual OAuth Implementation**:
+- Notion, Slack, HubSpot, Salesforce, Asana, Airtable (planned)
+- HMAC-based state verification prevents CSRF attacks
+- Provider-specific token exchange handling in `integrationOrchestrator.ts`
+- Access/refresh tokens encrypted and stored in PostgreSQL database
+- Custom OAuth flows for providers not available as Replit Connectors
+
+**Integration Action System**:
+- Actions are seeded on server startup from `integrationActionsRegistry.ts`
+- Integration routing by `integration.type` (not `provider`) to support multiple integrations from same provider
+- Action execution handled by `IntegrationActionBus` with type-specific routing
+- Currently supports: `createEvent`, `listEvents` (Google Calendar) with 8 more actions planned
+
+**Recent Changes** (Nov 17, 2025):
+- Fixed critical routing bug: switched from provider-based to integration-type-based action execution
+- Successfully integrated Google Calendar via Replit Connector
+- Frontend now correctly identifies and displays Replit Connector status
+- Integration status checking fixed to match by `type` instead of `provider`
+
 ## External Dependencies
 
 - **Authentication**: Replit Auth (OpenID Connect) for user and session management.
@@ -38,5 +67,5 @@ The platform integrates various AI providers:
 - **UI Components & Styling**: Radix UI primitives, Tailwind CSS, Google Fonts (Inter, JetBrains Mono), Recharts, React Day Picker, React Icons.
 - **Form Management**: React Hook Form with Zod for validation.
 - **Development Tools**: Replit-specific Vite plugins, ESBuild, TSX.
-- **Third-Party Integrations**: Google Calendar, Notion, Stripe, Slack, HubSpot, Salesforce, Calendly, Trello, Asana, Airtable, Zapier, Google Sheets. Integration credentials are encrypted and stored in the database.
+- **Third-Party Integrations**: See "Third-Party Integrations System" section above for detailed architecture.
 - **Voice/AI Services**: Twilio (voice calls), Deepgram (STT), OpenAI (LLM), ElevenLabs (TTS), Anthropic, Google, Azure, Mistral (additional LLMs).

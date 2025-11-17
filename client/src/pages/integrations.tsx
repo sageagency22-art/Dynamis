@@ -99,15 +99,21 @@ export default function Integrations() {
       if (!response.ok) {
         throw new Error("Failed to initiate connection");
       }
-      return await response.json() as {
-        type: "oauth";
-        authUrl?: string;
-        state?: string;
-      };
+      return await response.json() as 
+        | { type: "oauth"; authUrl?: string; state?: string }
+        | { type: "replit"; message: string; connectorId: string };
     },
     onSuccess: (data, providerId) => {
+      if (data.type === "replit") {
+        toast({
+          title: "Intégration Replit",
+          description: "Cette intégration utilise Replit Connector. Veuillez la configurer via l'interface Replit.",
+        });
+        setConnectingProvider(null);
+        return;
+      }
+
       if (data.authUrl) {
-        // Redirect to OAuth authorization
         window.location.href = data.authUrl;
       } else {
         toast({
@@ -174,7 +180,7 @@ export default function Integrations() {
 
   const getIntegrationStatus = (provider: IntegrationProvider) => {
     const connected = connectedIntegrations?.find(
-      (int) => int.provider === provider.provider && int.connected
+      (int) => int.type === provider.id && int.connected
     );
     return connected;
   };

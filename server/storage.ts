@@ -90,6 +90,7 @@ export interface IStorage {
   updateIntegration(id: string, data: Partial<Integration>): Promise<Integration>;
   deleteIntegration(id: string): Promise<void>;
   getIntegrationByProvider(organizationId: string, provider: string): Promise<Integration | undefined>;
+  getIntegrationByType(organizationId: string, type: string): Promise<Integration | undefined>;
 
   // Integration Actions
   getIntegrationActions(): Promise<IntegrationAction[]>;
@@ -398,6 +399,18 @@ export class DatabaseStorage implements IStorage {
         and(
           eq(schema.integrations.organizationId, organizationId),
           eq(schema.integrations.provider, provider),
+          eq(schema.integrations.connected, true)
+        )
+      );
+    return integration;
+  }
+
+  async getIntegrationByType(organizationId: string, type: string): Promise<Integration | undefined> {
+    const [integration] = await db.select().from(schema.integrations)
+      .where(
+        and(
+          eq(schema.integrations.organizationId, organizationId),
+          eq(schema.integrations.type, type),
           eq(schema.integrations.connected, true)
         )
       );
